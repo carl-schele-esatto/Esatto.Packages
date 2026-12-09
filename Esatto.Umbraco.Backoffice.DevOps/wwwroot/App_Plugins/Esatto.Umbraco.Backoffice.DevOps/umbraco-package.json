@@ -1,0 +1,95 @@
+{
+  "$schema": "../umbraco-package-schema.json",
+  "id": "Esatto.Umbraco.Backoffice.DevOps",
+  "name": "Esatto Umbraco Backoffice DevOps",
+  "version": "1.0.0",
+  "allowTelemetry": false,
+  "extensions": [
+    {
+      "type": "localization",
+      "alias": "Esatto.Umbraco.Backoffice.DevOps.Localization.En",
+      "name": "DevOps (English)",
+      "meta": {
+        "culture": "en"
+      },
+      "js": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/lang/en.js"
+    },
+    {
+      "type": "section",
+      "alias": "Esatto.DevOps",
+      "name": "Esatto DevOps Section",
+      "weight": 10,
+      "meta": {
+        "label": "#esattoDevOps_sectionLabel",
+        "pathname": "devops"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Esatto.DevOps"
+        }
+      ]
+    },
+    {
+      "type": "sectionView",
+      "alias": "Esatto.DevOps.Board",
+      "name": "Esatto DevOps Board",
+      "element": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-board-view.js",
+      "elementName": "esatto-devops-board-view",
+      "weight": 100,
+      "meta": {
+        "label": "#esattoDevOps_boardTab",
+        "pathname": "board",
+        "icon": "icon-columns"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Esatto.DevOps"
+        }
+      ]
+    },
+    {
+      "type": "sectionView",
+      "alias": "Esatto.DevOps.TicTac",
+      "name": "Esatto DevOps TicTac",
+      "element": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-tictac-view.js",
+      "elementName": "esatto-devops-tictac-view",
+      "weight": 90,
+      "meta": {
+        "label": "#esattoDevOps_tictacTab",
+        "pathname": "tictac",
+        "icon": "icon-time"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Esatto.DevOps"
+        }
+      ]
+    },
+    {
+      "type": "modal",
+      "alias": "Esatto.DevOps.Modal.Ticket",
+      "name": "Esatto DevOps Ticket Modal",
+      "element": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-ticket-modal.js"
+    },
+    {
+      "type": "modal",
+      "alias": "Esatto.DevOps.Modal.BoardSettings",
+      "name": "Esatto DevOps Board Settings Modal",
+      "element": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-board-settings-modal.js"
+    },
+    {
+      "type": "tiptapExtension",
+      "alias": "Esatto.DevOps.Tiptap.Pictures",
+      "name": "Esatto DevOps Pictures (paste and drop)",
+      "api": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-picture-paste.js",
+      "meta": {
+        "icon": "icon-picture",
+        "label": "Pictures",
+        "group": "#tiptap_extGroup_media"
+      }
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+// One card on the board: id (and the status, unless it is the default), title, assignee (initials in a coloured circle, then the name) and tags (each a chip in its own colour).
+// Clicking it (or Enter / Space) announces `card-open` with the ticket id. The coloured edge is the accent of the column the card is in
+// (`--accent`, set by the column element and inherited here, so it follows the card when it is dragged to another column).
+
+import { css, customElement, html, nothing, property, repeat } from '@umbraco-cms/backoffice/external/lit';
+import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
+import type { Card } from './api.js';
+import { hueOf, initialsOf } from './board-style.js';
+import { showsStatusOnCard, statusHue, statusTextKey } from './status.js';
+
+@customElement('esatto-devops-card')
+export class EsattoDevOpsCardElement extends UmbLitElement {
+  @property({ attribute: false })
+  card?: Card;
+
+  override connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute('role', 'button');
+    this.tabIndex = 0;
+    this.addEventListener('click', this.#open);
+    this.addEventListener('keydown', this.#onKeyDown);
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    this.removeEventListener('click', this.#open);
+    this.removeEventListener('keydown', this.#onKeyDown);
+  }
+
+  #open = () => {
+    if (!this.card) return;
+    this.dispatchEvent(new CustomEvent<{ ticketId: number }>('card-open', { detail: { ticketId: this.card.id }, bubbles: true, composed: true }));
+  };
+
+  #onKeyDown = (event: KeyboardEvent) => {
+    if (event.target !== this || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    this.#open();
+  };
+
+  override willUpdate() {
+    if (this.card) this.setAttribute('aria-label', `#${this.card.id} ${this.card.title}`);
+  }
+
+  override render() {
+    const card = this.card;
+    if (!card) return nothing;
+
+    return html`
+      <div class="head">
+        <span class="id">#${card.id}</span>
+        ${showsStatusOnCard(card.status)
+          ? html`<span class="status" style="--h: ${statusHue(card.status)}">${this.localize.term(statusTextKey(card.status))}</span>`
+          : nothing}
+      </div>
+      <div class="title">${card.title}</div>
+      ${card.assigneeName
+        ? html`<div class="assignee">
+            <span class="avatar" style="--h: ${hueOf(card.assigneeName)}" aria-hidden="true">${initialsOf(card.assigneeName)}</span>
+            <span class="assignee-name">${card.assigneeName}</span>
+          </div>`
+        : nothing}
+      ${card.tags.length > 0
+        ? html`<div class="tags">
+            ${repeat(card.tags, (tag) => tag, (tag) => html`<span class="tag" style="--h: ${hueOf(tag)}">${tag}</span>`)}
+          </div>`
+        : nothing}
+    `;
+  }
+
+  static override styles = css`
+    :host {
+      position: relative;
+      display: block;
+      box-sizing: border-box;
+      overflow: hidden;
+      padding: var(--uui-size-space-4) var(--uui-size-space-4) var(--uui-size-space-4) calc(var(--uui-size-space-4) + 4px);
+      background: var(--uui-color-surface);
+      border: 1px solid var(--uui-color-border);
+      border-radius: 10px;
+      box-shadow:
+        0 1px 2px rgb(16 24 40 / 6%),
+        0 1px 3px rgb(16 24 40 / 8%);
+      cursor: pointer;
+      user-select: none;
+      transition:
+        box-shadow 0.15s ease,
+        border-color 0.15s ease;
+    }
+
+    /* the column's colour, as an edge on the left */
+    :host::before {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 4px;
+      background: var(--accent, var(--uui-color-border-emphasis));
+    }
+
+    :host(:hover) {
+      border-color: color-mix(in srgb, var(--accent, var(--uui-color-border-emphasis)) 45%, var(--uui-color-border));
+      box-shadow:
+        0 6px 16px rgb(16 24 40 / 12%),
+        0 2px 4px rgb(16 24 40 / 8%);
+    }
+
+    :host(:focus-visible) {
+      outline: 2px solid var(--uui-color-focus);
+      outline-offset: 1px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :host {
+        transition: none;
+      }
+    }
+
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--uui-size-space-2);
+    }
+
+    .status {
+      padding: 0 8px;
+      border: 1px solid hsl(var(--h) 80% 50% / 35%);
+      border-radius: 4px;
+      background: hsl(var(--h) 80% 50% / 14%);
+      color: color-mix(in srgb, hsl(var(--h) 80% 48%) 45%, var(--uui-color-text));
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.7;
+      text-transform: uppercase;
+    }
+
+    .id {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: color-mix(in srgb, var(--accent, var(--uui-color-text-alt)) 70%, var(--uui-color-text-alt));
+    }
+
+    .title {
+      margin-top: 2px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--uui-color-text);
+      overflow-wrap: anywhere;
+    }
+
+    .assignee {
+      display: flex;
+      align-items: center;
+      gap: var(--uui-size-space-2);
+      margin-top: var(--uui-size-space-3);
+      font-size: var(--uui-type-small-size);
+      color: var(--uui-color-text-alt);
+    }
+
+    .assignee-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .avatar {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, hsl(var(--h) 70% 55%), hsl(calc(var(--h) + 24) 70% 42%));
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--uui-size-space-2);
+      margin-top: var(--uui-size-space-3);
+    }
+
+    .tag {
+      padding: 1px 9px;
+      border: 1px solid hsl(var(--h) 80% 50% / 28%);
+      border-radius: 999px;
+      background: hsl(var(--h) 80% 50% / 14%);
+      /* leans toward the theme's text colour (dark on the light theme, light on the dark one), so it reads on both */
+      color: color-mix(in srgb, hsl(var(--h) 80% 48%) 45%, var(--uui-color-text));
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.6;
+    }
+  `;
+}
+
+export default EsattoDevOpsCardElement;
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'esatto-devops-card': EsattoDevOpsCardElement;
+  }
+}

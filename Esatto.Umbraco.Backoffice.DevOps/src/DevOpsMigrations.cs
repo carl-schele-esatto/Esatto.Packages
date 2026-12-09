@@ -1,0 +1,89 @@
+using Umbraco.Cms.Core;
+using Umbraco.Cms.Core.Events;
+using Umbraco.Cms.Core.Migrations;
+using Umbraco.Cms.Core.Notifications;
+using Umbraco.Cms.Core.Scoping;
+using Umbraco.Cms.Core.Services;
+using Umbraco.Cms.Infrastructure.Migrations;
+using Umbraco.Cms.Infrastructure.Migrations.Upgrade;
+
+namespace Esatto.Umbraco.Backoffice.DevOps;
+
+/// <summary>
+/// Migration plan for the DevOps tables. Umbraco remembers the plan's state under this key, so the key must never change.
+/// A change to the tables later is a new step, never an edit of this one.
+/// </summary>
+public sealed class DevOpsMigrationPlan : MigrationPlan
+{
+    public DevOpsMigrationPlan() : base("Esatto.Umbraco.Backoffice.DevOps")
+    {
+        From(string.Empty)
+            .To<CreateDevOpsTablesMigration>("create-devops-tables")
+            .To<AddStatusColumnMigration>("add-status-column")
+            .To<AddTicTacTablesMigration>("add-tictac-tables");
+    }
+}
+
+/// <summary>Creates the three tables, each only if it is missing, so a re-run is safe.</summary>
+public sealed class CreateDevOpsTablesMigration : AsyncMigrationBase
+{
+    public CreateDevOpsTablesMigration(IMigrationContext context) : base(context)
+    {
+    }
+
+    protected override Task MigrateAsync()
+    {
+        if (!TableExists(DevOpsColumnEntity.TableName)) Create.Table<DevOpsColumnEntity>().Do();
+        if (!TableExists(DevOpsTicketEntity.TableName)) Create.Table<DevOpsTicketEntity>().Do();
+        if (!TableExists(DevOpsCommentEntity.TableName)) Create.Table<DevOpsCommentEntity>().Do();
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// Adds the ticket status column to tables made before it existed. A site that is new gets the column from the step before
+/// (the entity has it), so the check makes this step do nothing there. The column is nullable: null reads as Open.
+/// </summary>
+public sealed class AddStatusColumnMigration : AsyncMigrationBase
+{
+    public AddStatusColumnMigration(IMigrationContext context) : base(context)
+    {
+    }
+
+    protected override Task MigrateAsync()
+    {
+        if (!ColumnExists(DevOpsTicketEntity.TableName, "status"))
+            AddColumn<DevOpsTicketEntity>("status");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Creates the two TicTac tables (the options and the activities), each only if it is missing, so a re-run is safe.</summary>
+public sealed class AddTicTacTablesMigration : AsyncMigrationBase
+{
+    public AddTicTacTablesMigration(IMigrationContext context) : base(context)
+    {
+    }
+
+    protected override Task MigrateAsync()
+    {
+        if (!TableExists(TicTacSettingsEntity.TableName)) Create.Table<TicTacSettingsEntity>().Do();
+        if (!TableExists(TicTacActivityEntity.TableName)) Create.Table<TicTacActivityEntity>().Do();
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Runs <see cref="DevOpsMigrationPlan"/> when the site starts (and only when Umbraco is fully installed).</summary>
+public sealed class RunDevOpsMigration(
+    ICoreScopeProvider scopeProvider,
+    IMigrationPlanExecutor executor,
+    IKeyValueService keyValueService,
+    IRuntimeState runtimeState) : INotificationAsyncHandler<UmbracoApplicationStartingNotification>
+{
+    public async Task HandleAsync(UmbracoApplicationStartingNotification notification, CancellationToken cancellationToken)
+    {
+        if (runtimeState.Level != RuntimeLevel.Run) return;
+
+        await new Upgrader(new DevOpsMigrationPlan()).ExecuteAsync(executor, scopeProvider, keyValueService);
+    }
+}
