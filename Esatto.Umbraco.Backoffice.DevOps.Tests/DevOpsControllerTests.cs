@@ -179,7 +179,7 @@ public class DevOpsControllerTests
     [Fact]
     public void Board_view_serialises_in_camelCase()
     {
-        var board = new BoardView([new ColumnView(1, "New", [new CardView(7, "t", Guid.Empty, "Ada", ["x"], "Blocked")])]);
+        var board = new BoardView([new ColumnView(1, "New", [new CardView(7, "t", Guid.Empty, "Ada", ["x"], "Blocked", 5, 2)])]);
 
         var json = JsonSerializer.Serialize(board, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 

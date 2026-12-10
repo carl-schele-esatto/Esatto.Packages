@@ -13,7 +13,7 @@ public class DevOpsEntityGuardTests
     [Theory]
     [InlineData(typeof(DevOpsColumnEntity), "EsattoDevOpsColumns", "id,name,position")]
     [InlineData(typeof(DevOpsTicketEntity), "EsattoDevOpsTickets",
-        "id,columnId,position,title,description,acceptanceCriteria,assigneeKey,tags,status,createdByKey,createdUtc,updatedUtc")]
+        "id,columnId,position,title,description,acceptanceCriteria,assigneeKey,tags,status,effort,priority,createdByKey,createdUtc,updatedUtc")]
     [InlineData(typeof(DevOpsCommentEntity), "EsattoDevOpsComments", "id,ticketId,authorKey,text,createdUtc,updatedUtc")]
     [InlineData(typeof(TicTacSettingsEntity), "EsattoDevOpsTicTacSettings", "id,enabled,projectId,projectName,apiCode")]
     [InlineData(typeof(TicTacActivityEntity), "EsattoDevOpsTicTacActivities",

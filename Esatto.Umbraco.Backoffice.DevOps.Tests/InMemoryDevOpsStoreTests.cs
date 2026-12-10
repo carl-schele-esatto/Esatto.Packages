@@ -185,6 +185,8 @@ public class InMemoryDevOpsStoreTests
             ticket.Description = "<p>d</p>";
             ticket.AcceptanceCriteria = "<p>a</p>";
             ticket.Status = "Blocked";
+            ticket.Effort = 3;
+            ticket.Priority = 4;
             return (a, b, data.Insert(ticket));
         });
 
@@ -192,7 +194,7 @@ public class InMemoryDevOpsStoreTests
 
         var stored = store.InTransaction(data => data.Ticket(id))!;
         Assert.Equal((b, 4), (stored.ColumnId, stored.Position));
-        Assert.Equal(("kept", "<p>d</p>", "<p>a</p>", "Blocked", Now), (stored.Title, stored.Description, stored.AcceptanceCriteria, stored.Status, stored.UpdatedUtc));
+        Assert.Equal(("kept", "<p>d</p>", "<p>a</p>", "Blocked", 3, 4, Now), (stored.Title, stored.Description, stored.AcceptanceCriteria, stored.Status, stored.Effort, stored.Priority, stored.UpdatedUtc));
         Assert.NotEqual(a, stored.ColumnId);
     }
 
@@ -216,6 +218,8 @@ public class InMemoryDevOpsStoreTests
             second.AssigneeKey = assignee;
             second.TagsJson = "[\"x\"]";
             second.Status = "OnHold";
+            second.Effort = 8;
+            second.Priority = 2;
             data.Insert(second);
             data.Insert(Ticket(b, 0, "other column"));
             data.Insert(Ticket(a, 0, "first"));
@@ -227,7 +231,8 @@ public class InMemoryDevOpsStoreTests
 
         Assert.Equal(["first", "second"], inA.Select(card => card.Title));
         Assert.Equal(["first", "second", "other column"], all.Select(card => card.Title));
-        Assert.Equal((assignee, "[\"x\"]", "OnHold"), (inA[1].AssigneeKey, inA[1].TagsJson, inA[1].Status));
+        Assert.Equal((assignee, "[\"x\"]", "OnHold", 8, 2), (inA[1].AssigneeKey, inA[1].TagsJson, inA[1].Status, inA[1].Effort, inA[1].Priority));
+        Assert.Equal((null, null), (inA[0].Effort, inA[0].Priority));
         Assert.Equal("second", store.InTransaction(data => data.TicketCard(inA[1].Id))!.Title);
         Assert.Null(store.InTransaction(data => data.TicketCard(99)));
     }

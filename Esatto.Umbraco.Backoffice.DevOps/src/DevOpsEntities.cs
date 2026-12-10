@@ -78,6 +78,16 @@ public sealed class DevOpsTicketEntity
     [NullSetting(NullSetting = NullSettings.Null)]
     public string? Status { get; set; }
 
+    /// <summary>Story points, one of <see cref="DevOpsConstants.EffortPoints"/>. Null is not estimated (and a row from before the column was added).</summary>
+    [Column("effort")]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public int? Effort { get; set; }
+
+    /// <summary>1 (highest) to 5 (lowest), one of <see cref="DevOpsConstants.PriorityLevels"/>. Null is not set (and a row from before the column was added).</summary>
+    [Column("priority")]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public int? Priority { get; set; }
+
     [Column("createdByKey")]
     public Guid CreatedByKey { get; set; }
 

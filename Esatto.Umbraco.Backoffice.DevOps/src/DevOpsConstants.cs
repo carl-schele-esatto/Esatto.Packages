@@ -66,6 +66,18 @@ public static class DevOpsConstants
     /// <summary>The statuses a ticket can have, independent of the column it sits in. The names are what is stored and sent; the client has the labels.</summary>
     public static readonly string[] Statuses = [DefaultStatus, "OnHold", "Blocked", "Resolved"];
 
+    /// <summary>What the API sends for a ticket that has no estimate, and what a client sends to take an estimate away.</summary>
+    public const int NoEffort = 0;
+
+    /// <summary>The story points a ticket can be given: a fixed scale, so an estimate is a size and never a number of hours. The client has the same list.</summary>
+    public static readonly int[] EffortPoints = [1, 2, 3, 5, 8, 13];
+
+    /// <summary>What the API sends for a ticket that has no priority, and what a client sends to take a priority away.</summary>
+    public const int NoPriority = 0;
+
+    /// <summary>The priorities a ticket can have: 1 is the highest, 5 the lowest. The client has the same list.</summary>
+    public static readonly int[] PriorityLevels = [1, 2, 3, 4, 5];
+
     /// <summary>Shown where a user key no longer resolves to a backoffice user.</summary>
     public const string UnknownUser = "Unknown user";
 

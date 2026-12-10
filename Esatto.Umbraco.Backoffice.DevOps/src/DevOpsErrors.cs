@@ -21,6 +21,8 @@ public enum DevOpsError
     TagTooLong,
     AssigneeNotFound,
     InvalidStatus,
+    InvalidEffort,
+    InvalidPriority,
     Forbidden,
     TicTacNotConfigured,
     TicTacCodeInvalid,

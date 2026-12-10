@@ -116,7 +116,9 @@ public sealed class BoardService(IDevOpsStore store, IDevOpsUsers users)
                         ticket.AssigneeKey,
                         ticket.AssigneeKey is { } key ? assigneeNames.GetValueOrDefault(key, DevOpsConstants.UnknownUser) : null,
                         TagList.Parse(ticket.TagsJson),
-                        ticket.Status ?? DevOpsConstants.DefaultStatus))
+                        ticket.Status ?? DevOpsConstants.DefaultStatus,
+                        ticket.Effort ?? DevOpsConstants.NoEffort,
+                        ticket.Priority ?? DevOpsConstants.NoPriority))
                     .ToList()))
             .ToList();
 

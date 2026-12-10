@@ -26,7 +26,7 @@ public interface IRichTextSanitizer
 /// A ticket as the board needs it: where it sits and what a card shows. Never the description or acceptance criteria, which can
 /// hold pictures: loading the board, or moving a card, must not read (or rewrite) them.
 /// </summary>
-public sealed record DevOpsTicketCard(int Id, int ColumnId, int Position, string Title, Guid? AssigneeKey, string? TagsJson, string? Status);
+public sealed record DevOpsTicketCard(int Id, int ColumnId, int Position, string Title, Guid? AssigneeKey, string? TagsJson, string? Status, int? Effort, int? Priority);
 
 public interface IDevOpsStore
 {

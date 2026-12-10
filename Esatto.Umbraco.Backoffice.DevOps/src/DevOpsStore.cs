@@ -70,11 +70,11 @@ public sealed class DevOpsStore(IScopeProvider scopeProvider) : IDevOpsStore
             scope.SqlContext.Sql()
                 .Select<DevOpsTicketEntity>(
                     ticket => ticket.Id, ticket => ticket.ColumnId, ticket => ticket.Position, ticket => ticket.Title,
-                    ticket => ticket.AssigneeKey, ticket => ticket.TagsJson, ticket => ticket.Status)
+                    ticket => ticket.AssigneeKey, ticket => ticket.TagsJson, ticket => ticket.Status, ticket => ticket.Effort, ticket => ticket.Priority)
                 .From<DevOpsTicketEntity>();
 
         private static DevOpsTicketCard ToCard(DevOpsTicketEntity ticket) =>
-            new(ticket.Id, ticket.ColumnId, ticket.Position, ticket.Title, ticket.AssigneeKey, ticket.TagsJson, ticket.Status);
+            new(ticket.Id, ticket.ColumnId, ticket.Position, ticket.Title, ticket.AssigneeKey, ticket.TagsJson, ticket.Status, ticket.Effort, ticket.Priority);
 
         public DevOpsTicketEntity? Ticket(int id) =>
             Db.FirstOrDefault<DevOpsTicketEntity>(

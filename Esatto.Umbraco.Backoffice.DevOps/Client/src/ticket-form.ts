@@ -14,6 +14,10 @@ export interface TicketDraft {
   assigneeKey: string | null;
   tags: string[];
   status: string;
+  /** Story points, 0 when not estimated. */
+  effort: number;
+  /** 1 (highest) to 5 (lowest), 0 when none is set. */
+  priority: number;
 }
 
 export function toDraft(ticket: Ticket): TicketDraft {
@@ -24,6 +28,8 @@ export function toDraft(ticket: Ticket): TicketDraft {
     assigneeKey: ticket.assigneeKey,
     tags: [...ticket.tags],
     status: ticket.status,
+    effort: ticket.effort,
+    priority: ticket.priority,
   };
 }
 
@@ -55,6 +61,8 @@ export function isDirty(original: TicketDraft, draft: TicketDraft): boolean {
     richText(original.acceptanceCriteria) !== richText(draft.acceptanceCriteria) ||
     original.assigneeKey !== draft.assigneeKey ||
     original.status !== draft.status ||
+    original.effort !== draft.effort ||
+    original.priority !== draft.priority ||
     !sameList(normalizeTags(original.tags), normalizeTags(draft.tags))
   );
 }
@@ -74,5 +82,7 @@ export function toEdit(draft: TicketDraft): TicketEdit {
     assigneeKey: draft.assigneeKey,
     tags: normalizeTags(draft.tags),
     status: draft.status,
+    effort: draft.effort,
+    priority: draft.priority,
   };
 }

@@ -11,7 +11,8 @@ import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal';
 import type { UmbModalToken } from '@umbraco-cms/backoffice/modal';
 import { createTicket, getBoard, moveTicket } from './api.js';
 import type { Board } from './api.js';
-import { applyMove, filterBoard, locateCard, matchesMoveResult } from './board-model.js';
+import { AutoRefresh } from './auto-refresh.js';
+import { applyMove, boardsEqual, filterBoard, locateCard, matchesMoveResult } from './board-model.js';
 import type { CardPlace } from './board-model.js';
 import type { CardsChangeDetail } from './devops-column.element.js';
 import './devops-column.element.js';
@@ -39,10 +40,17 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
   #reloadWanted = false;
   #loadSequence = 0;
 
+  /** Every few seconds, while this tab is the one being looked at and nobody is dragging a card. */
+  #autoRefresh = new AutoRefresh(
+    () => this.#load(true, true),
+    () => document.visibilityState === 'visible' && !this.#drag && this.#movesInFlight === 0,
+  );
+
   override connectedCallback() {
     super.connectedCallback();
     document.addEventListener('visibilitychange', this.#onVisibility);
     window.addEventListener('focus', this.#onFocus);
+    this.#autoRefresh.start();
     void this.#load();
   }
 
@@ -50,6 +58,7 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
     super.disconnectedCallback();
     document.removeEventListener('visibilitychange', this.#onVisibility);
     window.removeEventListener('focus', this.#onFocus);
+    this.#autoRefresh.stop();
   }
 
   // --- Loading --------------------------------------------------------------------------------------------------------------------
@@ -57,8 +66,10 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
   /**
    * Fetches the board. While a card is being dragged or moved the answer is held back (it would replace what the user is moving), and
    * is fetched when the drag ends. `quiet` keeps a failure from showing a notification (used for reloads the user did not ask for).
+   * `keepIfSame` leaves the screen untouched when the server's board is the one already shown (used by the automatic refresh, so a
+   * quiet minute causes no redraw).
    */
-  async #load(quiet = false): Promise<void> {
+  async #load(quiet = false, keepIfSame = false): Promise<void> {
     if (this.#drag || this.#movesInFlight > 0) {
       this.#reloadWanted = true;
       return;
@@ -68,7 +79,7 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
     try {
       const board = await getBoard();
       if (sequence !== this.#loadSequence || this.#drag || this.#movesInFlight > 0) return; // a newer load, or the user started dragging
-      this._board = board;
+      if (!(keepIfSame && this._board && boardsEqual(this._board, board))) this._board = board;
       this._loadFailed = false;
     } catch {
       if (sequence !== this.#loadSequence) return;
@@ -213,9 +224,6 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
           @input=${(event: InputEvent) => (this._query = (event.target as HTMLInputElement).value)}>
           <uui-icon name="icon-search" slot="prepend"></uui-icon>
         </uui-input>
-        <uui-button id="reload" look="secondary" compact label=${this.localize.term('esattoDevOps_reload')} @click=${() => this.#load()}>
-          <uui-icon name="icon-refresh"></uui-icon>
-        </uui-button>
         <uui-button
           id="settings"
           look="secondary"

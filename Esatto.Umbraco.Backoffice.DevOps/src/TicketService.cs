@@ -77,6 +77,8 @@ public sealed class TicketService(
         if (edit.AssigneeKey is { } assignee && !users.Exists(assignee))
             throw new DevOpsException(DevOpsError.AssigneeNotFound, "That user no longer exists.");
         var status = edit.Status is null ? ticket.Status : CleanStatus(edit.Status);
+        var effort = edit.Effort is null ? ticket.Effort : CleanEffort(edit.Effort.Value);
+        var priority = edit.Priority is null ? ticket.Priority : CleanPriority(edit.Priority.Value);
         var tagsJson = TagList.Format(CleanTags(edit.Tags));
         if (tagsJson.Length > DevOpsConstants.TagsStorageMaxLength)
             throw new DevOpsException(DevOpsError.TagTooLong, "The tags are too long together.");
@@ -89,6 +91,8 @@ public sealed class TicketService(
         ticket.AssigneeKey = edit.AssigneeKey;
         ticket.TagsJson = tagsJson;
         ticket.Status = status;
+        ticket.Effort = effort;
+        ticket.Priority = priority;
         ticket.UpdatedUtc = time.GetUtcNow().UtcDateTime;
         data.Update(ticket);
 
@@ -157,6 +161,18 @@ public sealed class TicketService(
             ? status
             : throw new DevOpsException(DevOpsError.InvalidStatus, "That status does not exist.");
 
+    /// <summary>The stored value for a story-point choice: null (not estimated) for <see cref="DevOpsConstants.NoEffort"/>, else the point value if it is on the scale.</summary>
+    private static int? CleanEffort(int points) =>
+        points == DevOpsConstants.NoEffort ? null
+        : DevOpsConstants.EffortPoints.Contains(points) ? points
+        : throw new DevOpsException(DevOpsError.InvalidEffort, $"Story points can be {string.Join(", ", DevOpsConstants.EffortPoints)}.");
+
+    /// <summary>The stored value for a priority choice: null (not set) for <see cref="DevOpsConstants.NoPriority"/>, else the level if it is 1 to 5.</summary>
+    private static int? CleanPriority(int level) =>
+        level == DevOpsConstants.NoPriority ? null
+        : DevOpsConstants.PriorityLevels.Contains(level) ? level
+        : throw new DevOpsException(DevOpsError.InvalidPriority, $"A priority can be {DevOpsConstants.PriorityLevels[0]} (highest) to {DevOpsConstants.PriorityLevels[^1]} (lowest).");
+
     private static string CleanTitle(string? title)
     {
         var clean = (title ?? string.Empty).Trim();
@@ -224,6 +240,8 @@ public sealed class TicketService(
             ticket.AssigneeKey is { } key ? NameOf(key) : null,
             TagList.Parse(ticket.TagsJson),
             ticket.Status ?? DevOpsConstants.DefaultStatus,
+            ticket.Effort ?? DevOpsConstants.NoEffort,
+            ticket.Priority ?? DevOpsConstants.NoPriority,
             ticket.CreatedByKey,
             NameOf(ticket.CreatedByKey),
             ticket.CreatedUtc,

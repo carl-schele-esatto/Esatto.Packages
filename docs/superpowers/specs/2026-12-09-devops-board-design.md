@@ -39,7 +39,7 @@ Carl chose to build this as a package installed **in every client site** (each s
 - Backlog, sprints/iterations, queries, swimlanes, WIP limits, work item types, links or parent/child hierarchy, attachments and images, @mentions, notifications, a history/audit view, effort fields, column colours, several boards per site.
 - Archiving or soft-delete of tickets. A deleted ticket is gone.
 - Images, media, embeds or blocks in the rich text editors (the toolbar has none of them in this slice); rich text or images in comments; replies or threads on comments; an edit history for tickets or comments (an edited comment only shows that it was edited).
-- Live multi-user updates. Others' changes show after a reload (the board reloads when the browser tab regains focus). Last write wins.
+- Instant multi-user updates (push). Others' changes arrive by polling, within about 15 seconds (see Refresh in the decisions table). Last write wins.
 - Anything from the loop beyond the board: TicTac activities, the engine, GitHub, test content, client approval, promotion to Test and Live. Each is its own later slice with its own brainstorm.
 - Importing from, or syncing with, Azure DevOps or GitHub. Tickets here are native.
 - Deploying to Umbraco Cloud, in any form: no change to the Lindahls pipelines, `NuGet.config`, `Directory.Packages.props` or committed csproj, and no private feed or vendored `.nupkg`.
@@ -105,7 +105,7 @@ Carl chose the overall shape (a package in every client site, PoC). The implemen
 | Card order | Stored as a position within the column. A move is one API call (ticket, target column, target index); the server owns the order, renumbers the affected columns in one transaction, and returns the result |
 | Failed move | The UI puts the card back and shows a notification |
 | Filter | One search box, client-side, over title, `#id` and tags |
-| Refresh | Reload on window focus and via a Reload button. No polling |
+| Refresh | The board refreshes itself every 15 seconds while the tab is visible and nobody is dragging a card (`auto-refresh.ts`); a refresh that finds the same board redraws nothing, and one that fails says nothing. It also reloads when the tab or window regains focus and after a card dialog closes. There is no Reload button (removed: the automatic refresh replaced it) |
 | API | Under the Management API with its versioned route, group "Esatto DevOps", route prefix `esatto/devops`; all endpoints require the section permission |
 | Language | UI strings are English localization keys in `Client/src/lang/en.ts` registered as a `localization` extension. A Swedish file is one extra file if the demo needs it |
 | Later column meaning | Not designed now. The later engine will need to know which column means "engine working" or "waiting for client approval" (Automate does this with per-board column names). Columns being data keeps that open |

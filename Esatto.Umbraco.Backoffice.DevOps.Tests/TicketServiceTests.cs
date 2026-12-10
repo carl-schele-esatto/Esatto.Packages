@@ -543,6 +543,211 @@ public class TicketServiceTests
         Assert.Equal("Blocked", Stored(t.A1).Status);
     }
 
+    // ---- Effort: story points on a fixed scale, 0 meaning not estimated ----
+
+    private void SetStoredEffort(int id, int? effort) => _store.InTransaction(data =>
+    {
+        var ticket = data.Ticket(id)!;
+        ticket.Effort = effort;
+        data.Update(ticket);
+        return 0;
+    });
+
+    [Fact]
+    public void Create_makes_a_new_ticket_without_an_estimate()
+    {
+        AddColumn("New", 0);
+
+        var created = Service().Create("x");
+
+        Assert.Equal(0, created.Effort);
+        Assert.Null(Stored(created.Id).Effort);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(8)]
+    [InlineData(13)]
+    public void Update_saves_each_story_point_value(int points)
+    {
+        var t = TwoColumns();
+
+        var saved = Service().Update(t.A1, new TicketEdit("T", null, null, null, [], null, points));
+
+        Assert.Equal(points, saved.Effort);
+        Assert.Equal(points, Stored(t.A1).Effort);
+    }
+
+    [Fact]
+    public void Update_with_zero_clears_the_estimate()
+    {
+        var t = TwoColumns();
+        SetStoredEffort(t.A1, 8);
+
+        var saved = Service().Update(t.A1, new TicketEdit("T", null, null, null, [], null, 0));
+
+        Assert.Equal(0, saved.Effort);
+        Assert.Null(Stored(t.A1).Effort);
+    }
+
+    [Fact]
+    public void Update_without_an_effort_leaves_it_as_it_was_so_an_older_client_keeps_working()
+    {
+        var t = TwoColumns();
+        SetStoredEffort(t.A1, 5);
+
+        var saved = Service().Update(t.A1, new TicketEdit("Renamed", null, null, null, [], null, null));
+
+        Assert.Equal(5, saved.Effort);
+        Assert.Equal(5, Stored(t.A1).Effort);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(9)]
+    [InlineData(14)]
+    [InlineData(21)]
+    [InlineData(100)]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public void Update_rejects_a_value_that_is_not_on_the_scale(int points)
+    {
+        var t = TwoColumns();
+
+        AssertFails(DevOpsError.InvalidEffort, () => Service().Update(t.A1, new TicketEdit("T", null, null, null, [], null, points)), unchanged: true);
+    }
+
+    [Fact]
+    public void A_ticket_from_before_effort_existed_reads_as_not_estimated()
+    {
+        var t = TwoColumns(); // AddTicket stores no effort, like a row from before the column was added
+
+        Assert.Null(Stored(t.A1).Effort);
+        Assert.Equal(0, Service().Get(t.A1).Effort);
+    }
+
+    [Fact]
+    public void Move_leaves_the_effort_alone()
+    {
+        var t = TwoColumns();
+        SetStoredEffort(t.A1, 13);
+
+        Service().Move(t.A1, t.B, 0);
+
+        Assert.Equal(13, Stored(t.A1).Effort);
+    }
+
+    // ---- Priority: 1 (highest) to 5 (lowest), 0 meaning not set ----
+
+    private void SetStoredPriority(int id, int? priority) => _store.InTransaction(data =>
+    {
+        var ticket = data.Ticket(id)!;
+        ticket.Priority = priority;
+        data.Update(ticket);
+        return 0;
+    });
+
+    [Fact]
+    public void Create_makes_a_new_ticket_without_a_priority()
+    {
+        AddColumn("New", 0);
+
+        var created = Service().Create("x");
+
+        Assert.Equal(0, created.Priority);
+        Assert.Null(Stored(created.Id).Priority);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void Update_saves_each_priority(int level)
+    {
+        var t = TwoColumns();
+
+        var saved = Service().Update(t.A1, new TicketEdit("T", null, null, null, [], null, null, level));
+
+        Assert.Equal(level, saved.Priority);
+        Assert.Equal(level, Stored(t.A1).Priority);
+    }
+
+    [Fact]
+    public void Update_with_zero_takes_the_priority_away()
+    {
+        var t = TwoColumns();
+        SetStoredPriority(t.A1, 2);
+
+        var saved = Service().Update(t.A1, new TicketEdit("T", null, null, null, [], null, null, 0));
+
+        Assert.Equal(0, saved.Priority);
+        Assert.Null(Stored(t.A1).Priority);
+    }
+
+    [Fact]
+    public void Update_without_a_priority_leaves_it_as_it_was_so_an_older_client_keeps_working()
+    {
+        var t = TwoColumns();
+        SetStoredPriority(t.A1, 4);
+
+        var saved = Service().Update(t.A1, new TicketEdit("Renamed", null, null, null, [], null, null, null));
+
+        Assert.Equal(4, saved.Priority);
+        Assert.Equal(4, Stored(t.A1).Priority);
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(10)]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    [InlineData(int.MinValue)]
+    public void Update_rejects_a_level_that_is_not_1_to_5(int level)
+    {
+        var t = TwoColumns();
+
+        AssertFails(DevOpsError.InvalidPriority, () => Service().Update(t.A1, new TicketEdit("T", null, null, null, [], null, null, level)), unchanged: true);
+    }
+
+    [Fact]
+    public void A_ticket_from_before_priority_existed_reads_as_not_set()
+    {
+        var t = TwoColumns(); // AddTicket stores no priority, like a row from before the column was added
+
+        Assert.Null(Stored(t.A1).Priority);
+        Assert.Equal(0, Service().Get(t.A1).Priority);
+    }
+
+    [Fact]
+    public void Move_leaves_the_priority_alone()
+    {
+        var t = TwoColumns();
+        SetStoredPriority(t.A1, 1);
+
+        Service().Move(t.A1, t.B, 0);
+
+        Assert.Equal(1, Stored(t.A1).Priority);
+    }
+
+    [Fact]
+    public void Priority_and_effort_are_independent_of_each_other()
+    {
+        var t = TwoColumns();
+
+        var saved = Service().Update(t.A1, new TicketEdit("T", null, null, null, [], null, 8, 2));
+        Assert.Equal((8, 2), (saved.Effort, saved.Priority));
+
+        saved = Service().Update(t.A1, new TicketEdit("T", null, null, null, [], null, 0, null));
+        Assert.Equal((0, 2), (saved.Effort, saved.Priority));
+    }
+
     // ---- Rich text size: pictures are not counted as text ----
 
     private static string WithPicture(string text, int pictureChars) =>

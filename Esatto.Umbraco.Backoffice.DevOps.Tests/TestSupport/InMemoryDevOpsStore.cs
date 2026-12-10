@@ -70,7 +70,7 @@ public sealed class InMemoryDevOpsStore : IDevOpsStore
         }
 
         private static DevOpsTicketCard ToCard(DevOpsTicketEntity ticket) =>
-            new(ticket.Id, ticket.ColumnId, ticket.Position, ticket.Title, ticket.AssigneeKey, ticket.TagsJson, ticket.Status);
+            new(ticket.Id, ticket.ColumnId, ticket.Position, ticket.Title, ticket.AssigneeKey, ticket.TagsJson, ticket.Status, ticket.Effort, ticket.Priority);
 
         public DevOpsTicketEntity? Ticket(int id) => store._tickets.Where(ticket => ticket.Id == id).Select(Copy).SingleOrDefault();
 
@@ -126,7 +126,7 @@ public sealed class InMemoryDevOpsStore : IDevOpsStore
         DevOpsTicketEntity t => (T)(object)new DevOpsTicketEntity
         {
             Id = t.Id, ColumnId = t.ColumnId, Position = t.Position, Title = t.Title, Description = t.Description,
-            AcceptanceCriteria = t.AcceptanceCriteria, AssigneeKey = t.AssigneeKey, TagsJson = t.TagsJson, Status = t.Status,
+            AcceptanceCriteria = t.AcceptanceCriteria, AssigneeKey = t.AssigneeKey, TagsJson = t.TagsJson, Status = t.Status, Effort = t.Effort, Priority = t.Priority,
             CreatedByKey = t.CreatedByKey, CreatedUtc = t.CreatedUtc, UpdatedUtc = t.UpdatedUtc,
         },
         DevOpsCommentEntity m => (T)(object)new DevOpsCommentEntity

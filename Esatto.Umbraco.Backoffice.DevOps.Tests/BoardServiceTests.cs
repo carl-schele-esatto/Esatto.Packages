@@ -108,6 +108,44 @@ public class BoardServiceTests
         Assert.Equal(["Open", "Blocked"], cards.Select(card => card.Status));
     }
 
+    [Fact]
+    public void Get_shows_the_story_points_of_each_card_and_0_for_a_ticket_that_has_none()
+    {
+        var column = AddColumn("New", 0);
+        AddTicket(column, 0, "plain");
+        var estimated = AddTicket(column, 1, "estimated");
+        _store.InTransaction(data =>
+        {
+            var ticket = data.Ticket(estimated)!;
+            ticket.Effort = 5;
+            data.Update(ticket);
+            return 0;
+        });
+
+        var cards = Service().Get().Columns.Single().Cards;
+
+        Assert.Equal([0, 5], cards.Select(card => card.Effort));
+    }
+
+    [Fact]
+    public void Get_shows_the_priority_of_each_card_and_0_for_a_ticket_that_has_none()
+    {
+        var column = AddColumn("New", 0);
+        AddTicket(column, 0, "plain");
+        var urgent = AddTicket(column, 1, "urgent");
+        _store.InTransaction(data =>
+        {
+            var ticket = data.Ticket(urgent)!;
+            ticket.Priority = 1;
+            data.Update(ticket);
+            return 0;
+        });
+
+        var cards = Service().Get().Columns.Single().Cards;
+
+        Assert.Equal([0, 1], cards.Select(card => card.Priority));
+    }
+
     // ---- Stranded tickets: a column deleted in the same moment a ticket was moved or created into it ----
 
     private const int GoneColumn = 999;

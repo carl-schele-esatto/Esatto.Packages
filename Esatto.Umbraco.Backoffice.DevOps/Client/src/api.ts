@@ -13,6 +13,10 @@ export interface Card {
   tags: string[];
   /** One of the statuses in status.ts. */
   status: string;
+  /** Story points (effort.ts), or 0 when the card is not estimated. */
+  effort: number;
+  /** 1 (highest) to 5 (lowest) (priority.ts), or 0 when none is set. */
+  priority: number;
 }
 
 export interface Column {
@@ -48,6 +52,10 @@ export interface Ticket {
   assigneeName: string | null;
   tags: string[];
   status: string;
+  /** Story points (effort.ts), or 0 when the ticket is not estimated. */
+  effort: number;
+  /** 1 (highest) to 5 (lowest), or 0 when none is set. */
+  priority: number;
   createdByKey: string;
   createdByName: string;
   createdUtc: string;
@@ -62,6 +70,10 @@ export interface TicketEdit {
   assigneeKey: string | null;
   tags: string[];
   status: string;
+  /** Story points, or 0 to take the estimate away. */
+  effort: number;
+  /** 1 to 5, or 0 to take the priority away. */
+  priority: number;
 }
 
 /** One column of a "save the column list" request: `id` is null for a column that is new. */

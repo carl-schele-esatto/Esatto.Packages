@@ -135,3 +135,30 @@ export function suggestTags(known: string[], chosen: string[], typed: string, li
 export function cardCount(board: Board): number {
   return board.columns.reduce((total, column) => total + column.cards.length, 0);
 }
+
+/**
+ * A copy of the list with the item at the index; -1 (or any index past the end) puts it last. The sorter says -1 for a card dropped below
+ * the last card, and its own list handling takes that as "one before the end".
+ */
+export function insertAt<T>(list: readonly T[], item: T, index: number): T[] {
+  const copy = [...list];
+  copy.splice(index < 0 ? copy.length : Math.min(index, copy.length), 0, item);
+  return copy;
+}
+
+/**
+ * A copy of the list with the card at `oldIndex` moved to `newIndex`: where it would go in the list as it is now, the card still in place
+ * (the sorter's own rule, which never asks for the card's own place), or -1 for last.
+ */
+export function moveWithin<T>(list: readonly T[], oldIndex: number, newIndex: number): T[] {
+  const copy = [...list];
+  const [card] = copy.splice(oldIndex, 1);
+  const target = newIndex < 0 ? copy.length : oldIndex < newIndex ? newIndex - 1 : newIndex;
+  copy.splice(Math.min(target, copy.length), 0, card);
+  return copy;
+}
+
+/** Whether two boards hold exactly the same columns and cards in the same order (used to leave the screen alone when a refresh found nothing new). */
+export function boardsEqual(a: Board, b: Board): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}

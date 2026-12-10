@@ -10,6 +10,7 @@ import { css, customElement, html, property, repeat } from '@umbraco-cms/backoff
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbSorterController } from '@umbraco-cms/backoffice/sorter';
 import type { Card, Column } from './api.js';
+import { insertAt, moveWithin } from './board-model.js';
 import { accentFor } from './board-style.js';
 import './devops-card.element.js';
 import type { EsattoDevOpsCardElement } from './devops-card.element.js';
@@ -35,7 +36,7 @@ export class EsattoDevOpsColumnElement extends UmbLitElement {
   @property({ type: Boolean })
   sortable = true;
 
-  #sorter = new UmbSorterController<Card, EsattoDevOpsCardElement>(this, {
+  #sorter: UmbSorterController<Card, EsattoDevOpsCardElement> = new UmbSorterController<Card, EsattoDevOpsCardElement>(this, {
     // Both sides as strings, so the sorter's identity checks never trip over number vs string.
     getUniqueOfElement: (element) => element.dataset.id,
     getUniqueOfModel: (card) => String(card.id),
@@ -43,11 +44,24 @@ export class EsattoDevOpsColumnElement extends UmbLitElement {
     itemSelector: 'esatto-devops-card',
     containerSelector: '.cards',
     onStart: ({ item }) => this.#announce('card-drag-start', { ticketId: item.id }),
-    onChange: ({ model }) => {
-      if (this.column) this.#announce<CardsChangeDetail>('cards-change', { columnId: this.column.id, cards: model });
-    },
+    onChange: ({ model }) => this.#changed(model),
+    // The sorter's own insert and move take -1 ("below the last card") as "one before the end", so a card dropped at the bottom of a column
+    // would land second to last. These two put it last (see insertAt and moveWithin).
+    performItemInsert: ({ item, newIndex }) => this.#replace(insertAt(this.#sorter.getModel(), item, newIndex)),
+    performItemMove: ({ newIndex, oldIndex }) => this.#replace(moveWithin(this.#sorter.getModel(), oldIndex, newIndex)),
     onEnd: ({ item }) => this.#announce('card-drag-end', { ticketId: item.id }),
   });
+
+  /** Takes the new card order as the sorter's model and tells the board; the sorter's own change callback is not called when these are supplied. */
+  #replace(cards: Card[]): true {
+    this.#sorter.setModel(cards);
+    this.#changed(cards);
+    return true;
+  }
+
+  #changed(cards: Card[]) {
+    if (this.column) this.#announce<CardsChangeDetail>('cards-change', { columnId: this.column.id, cards });
+  }
 
   #announce<T>(type: string, detail: T) {
     this.dispatchEvent(new CustomEvent<T>(type, { detail, bubbles: true, composed: true }));
@@ -100,6 +114,8 @@ export class EsattoDevOpsColumnElement extends UmbLitElement {
       border-top: 4px solid var(--accent);
       border-radius: 12px;
       box-shadow: 0 1px 2px rgb(16 24 40 / 4%);
+      /* the drop area below the cards (see .cards::after) ends at the column's edge and never makes the board scroll */
+      overflow-y: clip;
     }
 
     .header {
@@ -149,16 +165,37 @@ export class EsattoDevOpsColumnElement extends UmbLitElement {
       margin-bottom: var(--uui-size-space-3);
     }
 
+    /*
+     * The sorter's container. It is only as tall as its cards, on purpose: for a card that comes from another column the sorter does nothing
+     * while the pointer is in a blank space inside the container, but puts the card last when the pointer is below it. A container that
+     * filled the column would make the space under the last card such a blank space, and a card dropped there would not move.
+     */
     .cards {
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: var(--uui-size-space-3);
-      flex: 1;
+      flex: none;
       min-height: 80px; /* an empty column must still be a place a card can be dropped */
       border-radius: 8px;
     }
 
+    /*
+     * The rest of the column below the cards, as part of the container for drag and drop (a drop is only allowed over the container) but
+     * not of its box, so the sorter reads it as "below the last card". The column clips it at its own edge.
+     */
+    .cards::after {
+      content: '';
+      position: absolute;
+      top: 100%;
+      left: calc(-1 * var(--uui-size-space-4));
+      right: calc(-1 * var(--uui-size-space-4));
+      height: 10000px;
+    }
+
+    /* an empty column is one big drop area, as tall as the column: the sorter puts a card into an empty container wherever it lands */
     .cards.empty {
+      flex: 1;
       border: 1.5px dashed color-mix(in srgb, var(--accent) 38%, transparent);
       background: color-mix(in srgb, var(--accent) 4%, transparent);
     }

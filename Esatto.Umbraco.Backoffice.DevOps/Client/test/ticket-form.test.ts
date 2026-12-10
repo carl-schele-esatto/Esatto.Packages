@@ -13,6 +13,8 @@ const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
   assigneeName: 'Ada',
   tags: ['bug', 'css'],
   status: 'Open',
+  effort: 5,
+  priority: 2,
   createdByKey: 'user-2',
   createdByName: 'Bo',
   createdUtc: '2026-12-09T10:00:00Z',
@@ -32,6 +34,8 @@ describe('toDraft', () => {
       assigneeKey: 'user-1',
       tags: ['bug', 'css'],
       status: 'Open',
+      effort: 5,
+      priority: 2,
     });
   });
 
@@ -82,6 +86,10 @@ describe('isDirty', () => {
       { tags: ['bug', 'css', 'new'] },
       { tags: ['css', 'bug'] },
       { status: 'Blocked' },
+      { effort: 8 },
+      { effort: 0 },
+      { priority: 4 },
+      { priority: 0 },
     ];
 
     for (const change of changes) {
@@ -129,6 +137,18 @@ describe('toEdit', () => {
   it('sends the status', () => {
     expect(toEdit({ ...original(), status: 'OnHold' }).status).toBe('OnHold');
     expect(toEdit(original()).status).toBe('Open');
+  });
+
+  it('sends the story points, and 0 for a ticket that is not estimated (the way to take an estimate away)', () => {
+    expect(toEdit({ ...original(), effort: 13 }).effort).toBe(13);
+    expect(toEdit(original()).effort).toBe(5);
+    expect(toEdit({ ...original(), effort: 0 }).effort).toBe(0);
+  });
+
+  it('sends the priority, and 0 for a ticket with none (the way to take it away)', () => {
+    expect(toEdit({ ...original(), priority: 5 }).priority).toBe(5);
+    expect(toEdit(original()).priority).toBe(2);
+    expect(toEdit({ ...original(), priority: 0 }).priority).toBe(0);
   });
 
   it('passes the assignee through', () => {

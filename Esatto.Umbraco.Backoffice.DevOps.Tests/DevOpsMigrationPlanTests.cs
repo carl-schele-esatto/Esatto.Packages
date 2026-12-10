@@ -5,13 +5,13 @@ namespace Esatto.Umbraco.Backoffice.DevOps.Tests;
 public class DevOpsMigrationPlanTests
 {
     [Fact]
-    public void Migration_plan_creates_the_tables_then_adds_the_status_column_then_the_TicTac_tables()
+    public void Migration_plan_creates_the_tables_then_adds_the_status_column_then_the_TicTac_tables_then_the_effort_column_then_the_priority_column()
     {
         var plan = new DevOpsMigrationPlan();
 
         // Umbraco also keeps a null entry in Transitions for the end of the chain; only real steps count.
         var steps = plan.Transitions.Values.Where(transition => transition is not null).ToList();
-        Assert.Equal(3, steps.Count);
+        Assert.Equal(5, steps.Count);
 
         var create = plan.Transitions[string.Empty]!;
         Assert.Equal("create-devops-tables", create.TargetState);
@@ -28,7 +28,18 @@ public class DevOpsMigrationPlanTests
         Assert.Equal("add-tictac-tables", addTicTac.TargetState);
         Assert.Equal(typeof(AddTicTacTablesMigration), addTicTac.MigrationType);
 
-        Assert.Equal("add-tictac-tables", plan.FinalState);
+        // The effort column is one more step, for sites that already have everything before it; a new site's first step already
+        // created it (the entity has it), and this step then does nothing.
+        var addEffort = plan.Transitions["add-tictac-tables"]!;
+        Assert.Equal("add-effort-column", addEffort.TargetState);
+        Assert.Equal(typeof(AddEffortColumnMigration), addEffort.MigrationType);
+
+        // And the priority column is the step after that, the same way.
+        var addPriority = plan.Transitions["add-effort-column"]!;
+        Assert.Equal("add-priority-column", addPriority.TargetState);
+        Assert.Equal(typeof(AddPriorityColumnMigration), addPriority.MigrationType);
+
+        Assert.Equal("add-priority-column", plan.FinalState);
     }
 
     [Fact]

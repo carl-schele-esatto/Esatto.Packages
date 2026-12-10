@@ -6,8 +6,12 @@ public sealed record BoardView(IReadOnlyList<ColumnView> Columns);
 
 public sealed record ColumnView(int Id, string Name, IReadOnlyList<CardView> Cards);
 
-public sealed record CardView(int Id, string Title, Guid? AssigneeKey, string? AssigneeName, IReadOnlyList<string> Tags, string Status);
+/// <param name="Effort">Story points (<see cref="DevOpsConstants.EffortPoints"/>), or <see cref="DevOpsConstants.NoEffort"/> when the card is not estimated.</param>
+/// <param name="Priority">1 (highest) to 5 (lowest), or <see cref="DevOpsConstants.NoPriority"/> when none is set.</param>
+public sealed record CardView(int Id, string Title, Guid? AssigneeKey, string? AssigneeName, IReadOnlyList<string> Tags, string Status, int Effort, int Priority);
 
+/// <param name="Effort">Story points, or <see cref="DevOpsConstants.NoEffort"/> when the ticket is not estimated.</param>
+/// <param name="Priority">1 (highest) to 5 (lowest), or <see cref="DevOpsConstants.NoPriority"/> when none is set.</param>
 public sealed record TicketView(
     int Id,
     string Title,
@@ -18,6 +22,8 @@ public sealed record TicketView(
     string? AssigneeName,
     IReadOnlyList<string> Tags,
     string Status,
+    int Effort,
+    int Priority,
     Guid CreatedByKey,
     string CreatedByName,
     DateTime CreatedUtc,
@@ -38,8 +44,10 @@ public sealed record CommentView(
 public sealed record ColumnDraft(int? Id, string Name);
 
 /// <param name="Status">One of <see cref="DevOpsConstants.Statuses"/>; null leaves the status as it is (an older client that does not know it).</param>
+/// <param name="Effort">One of <see cref="DevOpsConstants.EffortPoints"/>, or <see cref="DevOpsConstants.NoEffort"/> to take the estimate away; null leaves it as it is (an older client that does not know it).</param>
+/// <param name="Priority">One of <see cref="DevOpsConstants.PriorityLevels"/>, or <see cref="DevOpsConstants.NoPriority"/> to take the priority away; null leaves it as it is (an older client that does not know it).</param>
 public sealed record TicketEdit(
-    string Title, string? Description, string? AcceptanceCriteria, Guid? AssigneeKey, IReadOnlyList<string> Tags, string? Status = null);
+    string Title, string? Description, string? AcceptanceCriteria, Guid? AssigneeKey, IReadOnlyList<string> Tags, string? Status = null, int? Effort = null, int? Priority = null);
 
 /// <summary>The ticket ids of one column, top to bottom.</summary>
 public sealed record ColumnOrder(int ColumnId, IReadOnlyList<int> TicketIds);

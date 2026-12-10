@@ -1,6 +1,6 @@
 // The ticket side panel: one ticket's fields, its column, and its discussion.
 //
-// Fields (title, status, assignee, tags, description, acceptance criteria) are edited as a draft (see ticket-form.ts); Save is enabled only while the draft differs from what was last loaded or saved.
+// Fields (title, status, priority, effort, assignee, tags, description, acceptance criteria) are edited as a draft (see ticket-form.ts); Save is enabled only while the draft differs from what was last loaded or saved.
 // Changing the Column dropdown moves the ticket at once (to the top of that column). Delete and closing with unsaved edits both ask first.
 // The modal's value is { changed }: true once anything that shows on the board was saved, moved or deleted. A 404 from anywhere (the
 // ticket, column or a comment is gone) shows a notification and closes the modal as changed, so the board reloads.
@@ -15,6 +15,8 @@ import './devops-comments.element.js';
 import './devops-rich-text-input.element.js';
 import type { DevOpsTicketModalData, DevOpsTicketModalValue } from './modals.js';
 import { describeError, isGone, notify } from './notify.js';
+import { EFFORT_POINTS, NO_EFFORT, isEffortPoints } from './effort.js';
+import { NO_PRIORITY, PRIORITIES, isPriority, priorityTextKey } from './priority.js';
 import { STATUSES, isStatus, statusTextKey } from './status.js';
 import { MAX_PICTURES_PER_FIELD } from './pictures.js';
 import { exceedsPictureLimit, isDirty, toDraft, toEdit, withKnownAssignee } from './ticket-form.js';
@@ -333,6 +335,18 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
     const known = STATUSES.map((status) => ({ name: this.localize.term(statusTextKey(status)), value: status, selected: status === draft.status }));
     // A status this client does not know (set by a newer version) is shown as it is, so the box never claims another one.
     const statuses = isStatus(draft.status) ? known : [...known, { name: draft.status, value: draft.status, selected: true }];
+    const efforts = [
+      { name: this.localize.term('esattoDevOps_effortNone'), value: String(NO_EFFORT), selected: draft.effort === NO_EFFORT },
+      ...EFFORT_POINTS.map((points) => ({ name: String(points), value: String(points), selected: points === draft.effort })),
+    ];
+    // A size this client does not know (from a newer scale) is shown as it is, so the box never claims another one.
+    if (draft.effort !== NO_EFFORT && !isEffortPoints(draft.effort)) efforts.push({ name: String(draft.effort), value: String(draft.effort), selected: true });
+    const priorities = [
+      { name: this.localize.term('esattoDevOps_priorityNone'), value: String(NO_PRIORITY), selected: draft.priority === NO_PRIORITY },
+      ...PRIORITIES.map((level) => ({ name: this.localize.term(priorityTextKey(level)), value: String(level), selected: level === draft.priority })),
+    ];
+    // A priority this client does not know (from a newer scale) is shown as it is, so the box never claims another one.
+    if (draft.priority !== NO_PRIORITY && !isPriority(draft.priority)) priorities.push({ name: String(draft.priority), value: String(draft.priority), selected: true });
     const columns = this._columns.map((column) => ({ name: column.name, value: String(column.id), selected: column.id === ticket.columnId }));
 
     return html`
@@ -364,6 +378,24 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
           label=${this.localize.term('esattoDevOps_statusLabel')}
           .options=${statuses}
           @change=${(event: Event) => this.#edit({ status: (event.target as HTMLSelectElement).value })}></uui-select>
+      </umb-property-layout>
+
+      <umb-property-layout label=${this.localize.term('esattoDevOps_priorityLabel')}>
+        <uui-select
+          id="priority"
+          slot="editor"
+          label=${this.localize.term('esattoDevOps_priorityLabel')}
+          .options=${priorities}
+          @change=${(event: Event) => this.#edit({ priority: Number((event.target as HTMLSelectElement).value) })}></uui-select>
+      </umb-property-layout>
+
+      <umb-property-layout label=${this.localize.term('esattoDevOps_effortLabel')}>
+        <uui-select
+          id="effort"
+          slot="editor"
+          label=${this.localize.term('esattoDevOps_effortLabel')}
+          .options=${efforts}
+          @change=${(event: Event) => this.#edit({ effort: Number((event.target as HTMLSelectElement).value) })}></uui-select>
       </umb-property-layout>
 
       <umb-property-layout label=${this.localize.term('esattoDevOps_assigneeLabel')} description=${this._orphanAssignee ? this.localize.term('esattoDevOps_orphanAssignee') : ''}>

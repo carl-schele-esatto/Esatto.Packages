@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Board, Card, MoveResult } from '../src/api';
-import { applyMove, cardCount, filterBoard, knownTags, locateCard, matchesMoveResult, normalizeTags, suggestTags } from '../src/board-model';
+import { applyMove, boardsEqual, cardCount, filterBoard, insertAt, knownTags, locateCard, matchesMoveResult, moveWithin, normalizeTags, suggestTags } from '../src/board-model';
 
-const card = (id: number, title = `Ticket ${id}`, tags: string[] = []): Card => ({ id, title, assigneeKey: null, assigneeName: null, tags, status: 'Open' });
+const card = (id: number, title = `Ticket ${id}`, tags: string[] = []): Card => ({ id, title, assigneeKey: null, assigneeName: null, tags, status: 'Open', effort: 0, priority: 0 });
 
 /** A (id 10): 1 2 3   B (id 20): 4 5   C (id 30): empty */
 const sample = (): Board => ({
@@ -273,5 +273,90 @@ describe('suggestTags', () => {
     const many = Array.from({ length: 20 }, (_, i) => `tag${i}`);
 
     expect(suggestTags(many, [], '')).toHaveLength(8);
+  });
+});
+
+// The sorter says -1 for "last" (a card dropped below the last card). Its own list handling reads -1 as "one before the end", which put a
+// card dropped at the bottom of a column second to last, so the column inserts and moves with these instead.
+describe('insertAt', () => {
+  it('puts the item at the index, and last for -1 (and for an index past the end)', () => {
+    expect(insertAt(['a', 'b', 'c'], 'x', 0)).toEqual(['x', 'a', 'b', 'c']);
+    expect(insertAt(['a', 'b', 'c'], 'x', 2)).toEqual(['a', 'b', 'x', 'c']);
+    expect(insertAt(['a', 'b', 'c'], 'x', 3)).toEqual(['a', 'b', 'c', 'x']);
+    expect(insertAt(['a', 'b', 'c'], 'x', -1)).toEqual(['a', 'b', 'c', 'x']);
+    expect(insertAt(['a', 'b', 'c'], 'x', 99)).toEqual(['a', 'b', 'c', 'x']);
+  });
+
+  it('fills an empty list, and leaves the list it was given alone', () => {
+    const given = ['a'];
+
+    expect(insertAt([], 'x', -1)).toEqual(['x']);
+    expect(insertAt([], 'x', 0)).toEqual(['x']);
+    insertAt(given, 'x', 0);
+    expect(given).toEqual(['a']);
+  });
+});
+
+describe('moveWithin', () => {
+  // The target index is where the card would go in the list as it is now, the card still in place (the sorter's own rule).
+  it('moves a card up, to before the card at the index', () => {
+    expect(moveWithin(['a', 'b', 'c', 'd'], 2, 0)).toEqual(['c', 'a', 'b', 'd']);
+    expect(moveWithin(['a', 'b', 'c', 'd'], 3, 1)).toEqual(['a', 'd', 'b', 'c']);
+  });
+
+  it('moves a card down, to before the card at the index (the card itself no longer counts)', () => {
+    expect(moveWithin(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'a', 'c', 'd']);
+    expect(moveWithin(['a', 'b', 'c', 'd'], 0, 4)).toEqual(['b', 'c', 'd', 'a']);
+  });
+
+  it('puts a card last for -1, whether it was first, in the middle or already last', () => {
+    expect(moveWithin(['a', 'b', 'c'], 0, -1)).toEqual(['b', 'c', 'a']);
+    expect(moveWithin(['a', 'b', 'c'], 1, -1)).toEqual(['a', 'c', 'b']);
+    expect(moveWithin(['a', 'b', 'c'], 2, -1)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('changes nothing when the card is put where it already is (just before itself, or just after itself)', () => {
+    expect(moveWithin(['a', 'b', 'c'], 1, 1)).toEqual(['a', 'b', 'c']);
+    expect(moveWithin(['a', 'b', 'c'], 1, 2)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('leaves the list it was given alone', () => {
+    const given = ['a', 'b', 'c'];
+
+    moveWithin(given, 0, -1);
+    expect(given).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('boardsEqual', () => {
+  it('is true for two boards with the same content', () => {
+    expect(boardsEqual(sample(), sample())).toBe(true);
+  });
+
+  it('sees a card that moved, within a column or to another', () => {
+    expect(boardsEqual(sample(), applyMove(sample(), 1, 10, 2))).toBe(false);
+    expect(boardsEqual(sample(), applyMove(sample(), 1, 30, 0))).toBe(false);
+  });
+
+  it('sees a change to any field shown on the card', () => {
+    const changed = (patch: Partial<Card>) => {
+      const board = sample();
+      board.columns[0].cards[0] = { ...board.columns[0].cards[0], ...patch };
+      return boardsEqual(sample(), board);
+    };
+    expect(changed({ title: 'Renamed' })).toBe(false);
+    expect(changed({ tags: ['urgent'] })).toBe(false);
+    expect(changed({ status: 'Blocked' })).toBe(false);
+    expect(changed({ effort: 5 })).toBe(false);
+    expect(changed({ priority: 2 })).toBe(false);
+    expect(changed({ assigneeKey: 'k', assigneeName: 'Kim' })).toBe(false);
+  });
+
+  it('sees a column that was added, removed or renamed', () => {
+    const renamed = sample();
+    renamed.columns[1] = { ...renamed.columns[1], name: 'Doing' };
+    expect(boardsEqual(sample(), renamed)).toBe(false);
+    expect(boardsEqual(sample(), { columns: sample().columns.slice(0, 2) })).toBe(false);
+    expect(boardsEqual({ columns: [] }, sample())).toBe(false);
   });
 });
