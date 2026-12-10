@@ -1,28 +1,67 @@
+using Microsoft.Extensions.Logging;
+
 namespace Esatto.Umbraco.Backoffice.DevOps;
 
 /// <summary>
 /// Comments on a ticket. They are plain text (the client escapes them when rendering), so unlike descriptions they are
 /// stored as typed, trimmed. Anyone with the section can add one; only its author can edit or delete it.
 /// </summary>
-public sealed class CommentService(IDevOpsStore store, IDevOpsUsers users, TimeProvider time)
+public sealed class CommentService(
+    IDevOpsStore store,
+    IDevOpsUsers users,
+    TimeProvider time,
+    IEnumerable<ITicketEventHandler>? eventHandlers = null,
+    ILogger<CommentService>? logger = null)
 {
-    public CommentView Add(int ticketId, string text) => store.InTransaction(data =>
+    /// <summary>Adds a comment. Tells the <see cref="ITicketEventHandler"/>s afterwards that a comment was added (who and on which card, not what it says).</summary>
+    public CommentView Add(int ticketId, string text)
     {
-        var author = users.CurrentKey
-            ?? throw new DevOpsException(DevOpsError.Forbidden, "You must be signed in to comment.");
-        var clean = CleanText(text);
-        _ = data.TicketCard(ticketId)
-            ?? throw new DevOpsException(DevOpsError.TicketNotFound, "That ticket no longer exists.");
+        string ticketTitle = string.Empty;
 
-        var now = time.GetUtcNow().UtcDateTime;
-        var comment = new DevOpsCommentEntity
+        var view = store.InTransaction(data =>
         {
-            TicketId = ticketId, AuthorKey = author, Text = clean, CreatedUtc = now, UpdatedUtc = now,
-        };
-        data.Insert(comment);
+            var author = users.CurrentKey
+                ?? throw new DevOpsException(DevOpsError.Forbidden, "You must be signed in to comment.");
+            var clean = CleanText(text);
+            var ticket = data.TicketCard(ticketId)
+                ?? throw new DevOpsException(DevOpsError.TicketNotFound, "That ticket no longer exists.");
+            ticketTitle = ticket.Title;
 
-        return View(comment);
-    });
+            var now = time.GetUtcNow().UtcDateTime;
+            var comment = new DevOpsCommentEntity
+            {
+                TicketId = ticketId, AuthorKey = author, Text = clean, CreatedUtc = now, UpdatedUtc = now,
+            };
+            data.Insert(comment);
+
+            return View(comment);
+        });
+
+        RaiseAdded(ticketId, ticketTitle);
+        return view;
+    }
+
+    /// <summary>Tells every event handler, after the commit. A handler's failure is logged and ignored: the comment is there.</summary>
+    private void RaiseAdded(int ticketId, string ticketTitle)
+    {
+        if (eventHandlers is null) return;
+        var handlers = eventHandlers.ToList();
+        if (handlers.Count == 0) return;
+
+        var actor = users.CurrentKey is { } key && users.Names([key]).TryGetValue(key, out var name) ? name : null;
+        var ticketEvent = new TicketEvent(NotificationEvents.CommentAdded, ticketId, ticketTitle, actor);
+        foreach (var handler in handlers)
+        {
+            try
+            {
+                handler.Handle(ticketEvent);
+            }
+            catch (Exception exception)
+            {
+                logger?.LogError(exception, "{Handler} failed for a comment on the ticket {TicketId}; the comment was added.", handler.GetType().Name, ticketId);
+            }
+        }
+    }
 
     /// <summary>Changes the text and marks the comment edited. The same text again changes nothing.</summary>
     public CommentView Edit(int commentId, string text) => store.InTransaction(data =>

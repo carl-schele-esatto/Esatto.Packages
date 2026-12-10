@@ -1,114 +1,136 @@
-import { css as d } from "@umbraco-cms/backoffice/external/lit";
-import { Image as p, Extension as f, UmbTiptapExtensionApiBase as h } from "@umbraco-cms/backoffice/tiptap";
-import { i as m, a as g, b as y, M as o, d as w, P as E, e as T, f as x, g as A, h as c, j as D } from "./pictures.js";
+import { css as f } from "@umbraco-cms/backoffice/external/lit";
+import { Image as p, Extension as d, UmbTiptapExtensionApiBase as m } from "@umbraco-cms/backoffice/tiptap";
+import { i as h, a as g, b as y, M as o, d as w, P as T, e as E, f as x, g as A, h as c, j as D } from "./pictures.js";
 const P = p.extend({
   addAttributes() {
     return { src: { default: null }, alt: { default: null } };
   },
   parseHTML() {
-    return [{ tag: 'img[src^="data:image/"]', getAttrs: (t) => typeof t != "string" && m(t.getAttribute("src")) ? null : !1 }];
+    return [{ tag: 'img[src^="data:image/"]', getAttrs: (t) => typeof t != "string" && h(t.getAttribute("src")) ? null : !1 }];
   }
-}).configure({ inline: !1, allowBase64: !0 }), i = (t, r) => {
-  t.isDestroyed || t.view.dom.dispatchEvent(new CustomEvent(E, { bubbles: !0, composed: !0, detail: r }));
-}, b = (t) => new Promise((r, e) => {
+}).configure({ inline: !1, allowBase64: !0 }), s = (t, n) => {
+  t.isDestroyed || t.view.dom.dispatchEvent(new CustomEvent(T, { bubbles: !0, composed: !0, detail: n }));
+}, b = (t) => new Promise((n, e) => {
   const a = new FileReader();
-  a.onload = () => r(a.result), a.onerror = () => e(a.error), a.readAsDataURL(t);
+  a.onload = () => n(a.result), a.onerror = () => e(a.error), a.readAsDataURL(t);
 });
-async function U(t) {
-  const r = await createImageBitmap(t);
+async function L(t) {
+  const n = await createImageBitmap(t);
   try {
-    if (T(t.size, t.type) <= x && Math.max(r.width, r.height) <= A) {
-      const n = await b(t);
-      if (c(n)) return n;
+    if (E(t.size, t.type) <= x && Math.max(n.width, n.height) <= A) {
+      const r = await b(t);
+      if (c(r)) return r;
     }
     const e = document.createElement("canvas"), a = e.getContext("2d");
     if (!a) return null;
-    for (const n of D(r.width, r.height, t.type)) {
-      e.width = n.width, e.height = n.height, n.type === "image/jpeg" ? (a.fillStyle = "#fff", a.fillRect(0, 0, n.width, n.height)) : a.clearRect(0, 0, n.width, n.height), a.drawImage(r, 0, 0, n.width, n.height);
-      const s = e.toDataURL(n.type, n.quality);
-      if (c(s)) return s;
+    for (const r of D(n.width, n.height, t.type)) {
+      e.width = r.width, e.height = r.height, r.type === "image/jpeg" ? (a.fillStyle = "#fff", a.fillRect(0, 0, r.width, r.height)) : a.clearRect(0, 0, r.width, r.height), a.drawImage(n, 0, 0, r.width, r.height);
+      const i = e.toDataURL(r.type, r.quality);
+      if (c(i)) return i;
     }
     return null;
   } finally {
-    r.close();
+    n.close();
   }
 }
-function u(t) {
-  let r = 0;
+function l(t) {
+  let n = 0;
   return t.state.doc.descendants((e) => {
-    e.type.name === "image" && r++;
-  }), r;
+    e.type.name === "image" && n++;
+  }), n;
 }
-async function l(t, r) {
-  for (const e of r) {
+async function u(t, n) {
+  for (const e of n) {
     if (t.isDestroyed) return;
     if (!g(e.type)) {
-      i(t, "NotPicture");
+      s(t, "NotPicture");
       continue;
     }
     if (y(e.size)) {
-      i(t, "TooBig");
+      s(t, "TooBig");
       continue;
     }
-    if (u(t) >= o) {
-      i(t, "TooMany");
+    if (l(t) >= o) {
+      s(t, "TooMany");
       return;
     }
     let a;
     try {
-      a = await U(e);
+      a = await L(e);
     } catch {
-      i(t, "Unreadable");
+      s(t, "Unreadable");
       continue;
     }
     if (a === null) {
-      i(t, "TooBig");
+      s(t, "TooBig");
       continue;
     }
     if (t.isDestroyed) return;
-    if (u(t) >= o) {
-      i(t, "TooMany");
+    if (l(t) >= o) {
+      s(t, "TooMany");
       return;
     }
     t.chain().focus().insertContent([{ type: "image", attrs: { src: a, alt: w(e.name) } }, { type: "paragraph" }]).run();
   }
 }
-const v = f.create({
+const U = d.create({
   name: "esattoPicturePasteAndDrop",
   onCreate() {
-    const t = this.editor, r = t.view.dom;
-    r.addEventListener(
+    const t = this.editor, n = t.view.dom;
+    n.addEventListener(
       "paste",
       (e) => {
         const a = Array.from(e.clipboardData?.files ?? []);
-        a.length !== 0 && (e.clipboardData?.getData("text/plain") ?? "").trim() === "" && (e.preventDefault(), l(t, a).catch(() => i(t, "Unreadable")));
+        a.length !== 0 && (e.clipboardData?.getData("text/plain") ?? "").trim() === "" && (e.preventDefault(), u(t, a).catch(() => s(t, "Unreadable")));
       },
       { capture: !0 }
-    ), r.addEventListener(
+    ), n.addEventListener(
       "dragover",
       (e) => {
         e.dataTransfer?.types.includes("Files") && e.preventDefault();
       },
       { capture: !0 }
-    ), r.addEventListener(
+    ), n.addEventListener(
       "drop",
       (e) => {
         const a = Array.from(e.dataTransfer?.files ?? []);
         if (a.length === 0) return;
         e.preventDefault();
-        const n = t.view.posAtCoords({ left: e.clientX, top: e.clientY });
-        n && t.commands.setTextSelection(n.pos), l(t, a).catch(() => i(t, "Unreadable"));
+        const r = t.view.posAtCoords({ left: e.clientX, top: e.clientY });
+        r && t.commands.setTextSelection(r.pos), u(t, a).catch(() => s(t, "Unreadable"));
       },
       { capture: !0 }
     );
   }
+}), v = d.create({
+  name: "esattoPictureToggle",
+  onCreate() {
+    const t = this.editor, n = t.view.dom;
+    let e;
+    n.addEventListener(
+      "mousedown",
+      (a) => {
+        e = void 0;
+        const r = a.target;
+        if (!(r instanceof HTMLImageElement) || a.button !== 0 || a.shiftKey || a.ctrlKey || a.metaKey) return;
+        const i = t.state.selection;
+        i.node?.type.name === "image" && t.view.nodeDOM(i.from) === r && (e = r);
+      },
+      { capture: !0 }
+    ), n.addEventListener("click", (a) => {
+      const r = e;
+      if (e = void 0, !r || a.target !== r || t.isDestroyed) return;
+      const i = t.state.selection.to;
+      t.state.doc.nodeAt(i)?.isTextblock ? t.commands.setTextSelection(i + 1) : t.chain().insertContentAt(i, { type: "paragraph" }).setTextSelection(i + 1).run();
+    });
+  }
 });
-class M extends h {
+class I extends m {
   getTiptapExtensions() {
-    return [P, v];
+    return [P, U, v];
   }
   getStyles() {
-    return d`
+    return f`
       /* A screenshot is often as wide as the whole panel; it is shown as a thumbnail and opens up to the full width when it is selected. */
       img {
         display: block;
@@ -130,6 +152,6 @@ class M extends h {
   }
 }
 export {
-  M as default
+  I as default
 };
 //# sourceMappingURL=devops-picture-paste.js.map

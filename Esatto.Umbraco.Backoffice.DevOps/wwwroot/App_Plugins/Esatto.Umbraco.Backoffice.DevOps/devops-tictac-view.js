@@ -1,7 +1,7 @@
 import { css as Q, state as h, customElement as Y, html as c, repeat as Z, nothing as y } from "@umbraco-cms/backoffice/external/lit";
 import { UmbLitElement as tt } from "@umbraco-cms/backoffice/lit-element";
 import { umbConfirmModal as et } from "@umbraco-cms/backoffice/modal";
-import { k as it, n as w, l as at, o as st, d as ot, p as lt, r as ct, t as rt, q as nt } from "./notify.js";
+import { p as it, n as w, q as at, t as st, d as ot, v as lt, w as ct, x as rt, y as nt } from "./notify.js";
 const dt = ["Pending", "Creating", "Failed", "Created"], R = 4e3, ut = (t) => `esattoDevOps_tictacState_${dt.includes(t) ? t : "unknown"}`, ht = { Pending: 38, Creating: 215, Failed: 2, Created: 150 }, pt = (t) => ht[t] ?? 215, vt = (t) => t.state === "Failed", _t = (t) => t.some((e) => e.state === "Pending" || e.state === "Creating"), bt = (t) => _t(t) ? 3e3 : 2e4, L = (t, e) => t.enabled !== e.enabled || (t.projectId ?? "") !== (e.projectId ?? ""), W = (t) => t.trim().length > 0 && t.length <= R;
 var mt = Object.defineProperty, ft = Object.getOwnPropertyDescriptor, A = (t) => {
   throw TypeError(t);
@@ -16,12 +16,12 @@ var mt = Object.defineProperty, ft = Object.getOwnPropertyDescriptor, A = (t) =>
   get _() {
     return l(t, e, o);
   }
-}), $, v, f, i, p, b, g, C, z, O, k, m, S, M, N, H, q, F, P, V, D, j, U, G, K, B, J, X;
+}), $, v, f, i, p, b, g, C, k, O, z, m, S, M, N, H, q, F, P, V, D, j, U, G, K, B, J, X;
 let r = class extends tt {
   constructor() {
     super(...arguments), n(this, i), this._loadFailed = !1, this._projects = [], this._projectsFailed = !1, this._code = "", this._enabled = !1, this._projectId = "", this._working = !1, n(this, $), n(this, v, 0), n(this, f, !1), n(this, g, 0), n(this, O, () => {
       document.visibilityState === "visible" && a(this, i, p).call(this, !0);
-    }), n(this, k, () => {
+    }), n(this, z, () => {
       a(this, i, p).call(this, !0);
     }), n(this, F, (t) => {
       this._projectId = t.target.value, this._projectId === "" && (this._enabled = !1);
@@ -30,10 +30,10 @@ let r = class extends tt {
     }), n(this, D, ""), n(this, j, []);
   }
   connectedCallback() {
-    super.connectedCallback(), _(this, f, !0), document.addEventListener("visibilitychange", l(this, O)), window.addEventListener("focus", l(this, k)), a(this, i, p).call(this);
+    super.connectedCallback(), _(this, f, !0), document.addEventListener("visibilitychange", l(this, O)), window.addEventListener("focus", l(this, z)), a(this, i, p).call(this);
   }
   disconnectedCallback() {
-    super.disconnectedCallback(), _(this, f, !1), document.removeEventListener("visibilitychange", l(this, O)), window.removeEventListener("focus", l(this, k)), window.clearTimeout(l(this, $));
+    super.disconnectedCallback(), _(this, f, !1), document.removeEventListener("visibilitychange", l(this, O)), window.removeEventListener("focus", l(this, z)), window.clearTimeout(l(this, $));
   }
   render() {
     return this._overview ? c`<p class="intro">${this.localize.term("esattoDevOps_tictacIntro")}</p>
@@ -55,12 +55,12 @@ p = async function(t = !1) {
     a(this, i, b).call(this, s), this._loadFailed = !1;
   } catch {
     if (e !== l(this, v)) return;
-    this._overview ? t || w(this, "danger", this.localize.term("esattoDevOps_tictacLoadFailed")) : this._loadFailed = !0, a(this, i, z).call(this);
+    this._overview ? t || w(this, "danger", this.localize.term("esattoDevOps_tictacLoadFailed")) : this._loadFailed = !0, a(this, i, k).call(this);
   }
 };
 b = function(t, { replaceDraft: e = !1 } = {}) {
   const s = this._overview, o = s !== void 0 && L({ enabled: s.enabled, projectId: s.projectId }, { enabled: this._enabled, projectId: this._projectId });
-  E(this, v)._++, this._overview = t, t.codeIsSet && !s?.codeIsSet && a(this, i, C).call(this), (e || !o) && (this._enabled = t.enabled, this._projectId = t.projectId ?? ""), t.codeIsSet || (this._projects = [], this._projectsFailed = !1, this._testResult = void 0), a(this, i, z).call(this);
+  E(this, v)._++, this._overview = t, t.codeIsSet && !s?.codeIsSet && a(this, i, C).call(this), (e || !o) && (this._enabled = t.enabled, this._projectId = t.projectId ?? ""), t.codeIsSet || (this._projects = [], this._projectsFailed = !1, this._testResult = void 0), a(this, i, k).call(this);
 };
 g = /* @__PURE__ */ new WeakMap();
 C = async function() {
@@ -74,13 +74,13 @@ C = async function() {
     this._projects = [], this._projectsFailed = !0;
   }
 };
-z = function() {
+k = function() {
   window.clearTimeout(l(this, $)), !(!l(this, f) || !this._overview) && _(this, $, window.setTimeout(() => {
-    document.visibilityState === "hidden" ? a(this, i, z).call(this) : a(this, i, p).call(this, !0);
+    document.visibilityState === "hidden" ? a(this, i, k).call(this) : a(this, i, p).call(this, !0);
   }, bt(this._overview.activities)));
 };
 O = /* @__PURE__ */ new WeakMap();
-k = /* @__PURE__ */ new WeakMap();
+z = /* @__PURE__ */ new WeakMap();
 m = async function(t, e) {
   if (!this._working) {
     this._working = !0;

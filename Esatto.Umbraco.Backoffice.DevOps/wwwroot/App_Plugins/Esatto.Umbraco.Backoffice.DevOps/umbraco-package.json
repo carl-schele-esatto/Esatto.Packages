@@ -69,6 +69,25 @@
       ]
     },
     {
+      "type": "sectionView",
+      "alias": "Esatto.DevOps.Notifications",
+      "name": "Esatto DevOps Notifications",
+      "element": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-notifications-view.js",
+      "elementName": "esatto-devops-notifications-view",
+      "weight": 80,
+      "meta": {
+        "label": "#esattoDevOps_notificationsTab",
+        "pathname": "notifications",
+        "icon": "icon-message"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Esatto.DevOps"
+        }
+      ]
+    },
+    {
       "type": "modal",
       "alias": "Esatto.DevOps.Modal.Ticket",
       "name": "Esatto DevOps Ticket Modal",

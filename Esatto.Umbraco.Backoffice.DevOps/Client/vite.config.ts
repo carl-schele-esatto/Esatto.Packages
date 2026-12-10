@@ -7,6 +7,7 @@ export default defineConfig({
       entry: {
         'devops-board-view': 'src/devops-board-view.element.ts',
         'devops-tictac-view': 'src/devops-tictac-view.element.ts',
+        'devops-notifications-view': 'src/devops-notifications-view.element.ts',
         'devops-ticket-modal': 'src/devops-ticket-modal.element.ts',
         'devops-board-settings-modal': 'src/devops-board-settings-modal.element.ts',
         'devops-picture-paste': 'src/picture-paste.tiptap-api.ts',

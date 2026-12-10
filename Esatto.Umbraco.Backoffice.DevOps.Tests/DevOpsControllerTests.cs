@@ -123,7 +123,11 @@ public class DevOpsControllerTests
     [Fact]
     public void Every_error_has_a_status_that_is_404_403_or_400()
     {
-        var notFound = new[] { DevOpsError.ColumnNotFound, DevOpsError.TicketNotFound, DevOpsError.CommentNotFound, DevOpsError.TicTacActivityNotFound };
+        var notFound = new[]
+        {
+            DevOpsError.ColumnNotFound, DevOpsError.TicketNotFound, DevOpsError.CommentNotFound, DevOpsError.TicTacActivityNotFound,
+            DevOpsError.NotificationEventNotFound, DevOpsError.NotificationMailNotFound,
+        };
 
         foreach (var error in Enum.GetValues<DevOpsError>())
         {

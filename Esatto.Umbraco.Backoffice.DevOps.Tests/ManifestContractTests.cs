@@ -46,4 +46,23 @@ public class ManifestContractTests
 
         throw new FileNotFoundException($"Could not find Esatto.Umbraco.Backoffice.DevOps/Client/public/umbraco-package.json above {AppContext.BaseDirectory}.");
     }
+
+    [Fact]
+    public void Manifest_registers_a_Notifications_tab_after_TicTac_in_the_same_section()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(ManifestPath()));
+        var views = manifest.RootElement.GetProperty("extensions").EnumerateArray()
+            .Where(extension => extension.GetProperty("type").GetString() == "sectionView")
+            .ToDictionary(view => view.GetProperty("alias").GetString()!);
+
+        var notifications = views["Esatto.DevOps.Notifications"];
+        Assert.Equal("notifications", notifications.GetProperty("meta").GetProperty("pathname").GetString());
+        Assert.Equal("esatto-devops-notifications-view", notifications.GetProperty("elementName").GetString());
+        Assert.Equal("/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-notifications-view.js", notifications.GetProperty("element").GetString());
+        Assert.True(notifications.GetProperty("weight").GetInt32() < views["Esatto.DevOps.TicTac"].GetProperty("weight").GetInt32());
+
+        var condition = notifications.GetProperty("conditions").EnumerateArray().Single();
+        Assert.Equal("Umb.Condition.SectionAlias", condition.GetProperty("alias").GetString());
+        Assert.Equal(DevOpsConstants.SectionAlias, condition.GetProperty("match").GetString());
+    }
 }

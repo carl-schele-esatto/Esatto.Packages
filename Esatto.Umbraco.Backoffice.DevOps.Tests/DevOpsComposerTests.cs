@@ -31,6 +31,10 @@ public class DevOpsComposerTests
     [InlineData(typeof(ITicTacStore), typeof(TicTacStore))]
     [InlineData(typeof(TicTacService), typeof(TicTacService))]
     [InlineData(typeof(TicTacCodeVault), typeof(TicTacCodeVault))]
+    [InlineData(typeof(INotificationStore), typeof(NotificationStore))]
+    [InlineData(typeof(IDevOpsMailer), typeof(UmbracoDevOpsMailer))]
+    [InlineData(typeof(IDevOpsLinks), typeof(UmbracoDevOpsLinks))]
+    [InlineData(typeof(NotificationService), typeof(NotificationService))]
     public void Composer_registers_the_services_the_controller_needs(Type service, Type implementation)
     {
         var descriptor = Assert.Single(Compose(), d => d.ServiceType == service);
@@ -68,12 +72,21 @@ public class DevOpsComposerTests
     }
 
     [Fact]
+    public void Composer_registers_the_notification_hook_and_the_mail_job()
+    {
+        var services = Compose();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(ITicketEventHandler));
+        Assert.Contains(services, d => d.ServiceType == typeof(IRecurringBackgroundJob) && d.ImplementationType == typeof(NotificationMailJob));
+    }
+
+    [Fact]
     public void The_services_that_share_state_are_singletons()
     {
         var services = Compose();
 
         Assert.All(
-            new[] { typeof(IDevOpsStore), typeof(IDevOpsUsers), typeof(IRichTextSanitizer), typeof(BoardService), typeof(TicketService), typeof(CommentService), typeof(ITicTacStore), typeof(TicTacService), typeof(TicTacCodeVault) },
+            new[] { typeof(IDevOpsStore), typeof(IDevOpsUsers), typeof(IRichTextSanitizer), typeof(BoardService), typeof(TicketService), typeof(CommentService), typeof(ITicTacStore), typeof(TicTacService), typeof(TicTacCodeVault), typeof(INotificationStore), typeof(IDevOpsMailer), typeof(IDevOpsLinks), typeof(NotificationService) },
             service => Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == service).Lifetime));
     }
 }

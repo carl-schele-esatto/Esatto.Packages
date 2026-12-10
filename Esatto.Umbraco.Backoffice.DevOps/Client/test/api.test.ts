@@ -203,3 +203,57 @@ describe('the TicTac endpoints', () => {
     await expect(api.saveTicTacCode('bad')).rejects.toMatchObject({ status: 400, code: 'TicTacCodeInvalid', message: 'Tic-Tac did not accept that code.' });
   });
 });
+
+describe('the notification endpoints', () => {
+  const overview = {
+    emailConfigured: true,
+    fromAddress: 'devops@example.com',
+    events: [{ key: 'TicketCreated', enabled: true, recipients: ['a@example.com'] }],
+    mails: [],
+  };
+
+  it('getNotifications reads the overview', async () => {
+    client.get.mockResolvedValue(ok(overview));
+
+    expect(await api.getNotifications()).toEqual(overview);
+    expect(lastCall('get')).toMatchObject({ url: `${BASE}/notifications`, security, throwOnError: false });
+  });
+
+  it('saveNotificationEvent puts the switch and the addresses of one event, and answers with the overview', async () => {
+    client.put.mockResolvedValue(ok(overview));
+
+    expect(await api.saveNotificationEvent('TicketCreated', true, ['a@example.com', 'b@example.com'])).toEqual(overview);
+
+    expect(lastCall('put')).toMatchObject({
+      url: `${BASE}/notifications/events/TicketCreated`,
+      body: { enabled: true, recipients: ['a@example.com', 'b@example.com'] },
+      headers: { 'Content-Type': 'application/json' },
+      security,
+      throwOnError: false,
+    });
+  });
+
+  it('sendTestMail posts the address and answers with the result', async () => {
+    client.post.mockResolvedValue(ok({ sent: false, error: 'The mail server did not answer.' }));
+
+    expect(await api.sendTestMail('me@example.com')).toEqual({ sent: false, error: 'The mail server did not answer.' });
+    expect(lastCall('post')).toMatchObject({ url: `${BASE}/notifications/test`, body: { address: 'me@example.com' }, security, throwOnError: false });
+  });
+
+  it('retryNotificationMail posts and answers with the overview', async () => {
+    client.post.mockResolvedValue(ok(overview));
+
+    expect(await api.retryNotificationMail(12)).toEqual(overview);
+    expect(lastCall('post')).toMatchObject({ url: `${BASE}/notifications/mails/12/retry`, security, throwOnError: false });
+  });
+
+  it('a refusal keeps the server error name and sentence (shown under the row)', async () => {
+    client.put.mockResolvedValue(failed({ error: 'InvalidRecipient', message: '"nobody" is not a valid email address.' }, 400));
+
+    await expect(api.saveNotificationEvent('TicketCreated', true, ['nobody'])).rejects.toMatchObject({
+      status: 400,
+      code: 'InvalidRecipient',
+      message: '"nobody" is not a valid email address.',
+    });
+  });
+});

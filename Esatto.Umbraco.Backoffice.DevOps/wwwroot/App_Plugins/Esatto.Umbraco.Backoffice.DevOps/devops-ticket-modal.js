@@ -1,6 +1,6 @@
 import { css as X, property as U, state as c, customElement as G, nothing as D, html as n, repeat as V } from "@umbraco-cms/backoffice/external/lit";
 import { umbConfirmModal as Y, UmbModalBaseElement as Et } from "@umbraco-cms/backoffice/modal";
-import { a as Ct, i as E, d as I, e as Lt, b as Pt, n as J, f as St, h as Ut, g as It, u as Mt, j as At, m as Nt } from "./notify.js";
+import { f as Ct, i as E, d as I, h as Lt, j as Pt, n as J, k as St, l as Ut, g as It, u as Mt, o as At, m as Nt } from "./notify.js";
 import { q as S, r as Rt, S as Kt, d as Ft, t as Bt, N, E as Ht, u as Wt, v as R, P as qt, a as Xt, w as Gt, h as Vt, x as Yt } from "./status.js";
 import { UmbLitElement as at } from "@umbraco-cms/backoffice/lit-element";
 import { UmbPropertyEditorConfigCollection as Jt } from "@umbraco-cms/backoffice/property-editor";
@@ -8,7 +8,7 @@ import "@umbraco-cms/backoffice/tiptap";
 import { P as et, M as k, p as Qt, c as st } from "./pictures.js";
 var Zt = Object.defineProperty, jt = Object.getOwnPropertyDescriptor, ot = (t) => {
   throw TypeError(t);
-}, b = (t, e, s, l) => {
+}, y = (t, e, s, l) => {
   for (var r = l > 1 ? void 0 : l ? jt(e, s) : e, p = t.length - 1, h; p >= 0; p--)
     (h = t[p]) && (r = (l ? h(e, s, r) : h(r)) || r);
   return l && r && Zt(e, s, r), r;
@@ -170,28 +170,28 @@ f.styles = X`
       color: var(--uui-color-danger);
     }
   `;
-b([
+y([
   U({ type: Number })
 ], f.prototype, "ticketId", 2);
-b([
+y([
   U({ attribute: !1 })
 ], f.prototype, "comments", 2);
-b([
+y([
   c()
 ], f.prototype, "_newText", 2);
-b([
+y([
   c()
 ], f.prototype, "_editingId", 2);
-b([
+y([
   c()
 ], f.prototype, "_editText", 2);
-b([
+y([
   c()
 ], f.prototype, "_busy", 2);
-b([
+y([
   c()
 ], f.prototype, "_error", 2);
-f = b([
+f = y([
   G("esatto-devops-comments")
 ], f);
 const se = "Esatto.DevOps.Tiptap.Pictures", ie = [
@@ -313,12 +313,12 @@ var _e = Object.defineProperty, ge = Object.getOwnPropertyDescriptor, _t = (t) =
   for (var r = l > 1 ? void 0 : l ? ge(e, s) : e, p = t.length - 1, h; p >= 0; p--)
     (h = t[p]) && (r = (l ? h(e, s, r) : h(r)) || r);
   return l && r && _e(e, s, r), r;
-}, Z = (t, e, s) => e.has(t) || _t("Cannot " + s), m = (t, e, s) => (Z(t, e, "read from private field"), s ? s.call(t) : e.get(t)), C = (t, e, s) => e.has(t) ? _t("Cannot add the same private member more than once") : e instanceof WeakSet ? e.add(t) : e.set(t, s), A = (t, e, s, l) => (Z(t, e, "write to private field"), e.set(t, s), s), o = (t, e, s) => (Z(t, e, "access private method"), s), T, y, i, gt, vt, j, w, P, q, O, g, x, tt, ft, bt, yt, $t, Ot, Tt, Dt, kt, zt, wt;
+}, Z = (t, e, s) => e.has(t) || _t("Cannot " + s), m = (t, e, s) => (Z(t, e, "read from private field"), s ? s.call(t) : e.get(t)), C = (t, e, s) => e.has(t) ? _t("Cannot add the same private member more than once") : e instanceof WeakSet ? e.add(t) : e.set(t, s), A = (t, e, s, l) => (Z(t, e, "write to private field"), e.set(t, s), s), o = (t, e, s) => (Z(t, e, "access private method"), s), T, b, i, gt, vt, j, w, P, q, O, g, x, tt, ft, yt, bt, $t, Ot, Tt, Dt, kt, zt, wt;
 const it = "uui:modal-close";
 let u = class extends Et {
   constructor() {
-    super(...arguments), C(this, i), this._users = [], this._columns = [], this._loadFailed = !1, this._saving = !1, this._orphanAssignee = !1, this._tagText = "", this._knownTags = [], this._suggestionsOpen = !1, this._suggestion = -1, C(this, T), C(this, y, !1), C(this, P, (t) => {
-      m(this, y) || !m(this, i, w) || (t.stopImmediatePropagation(), t.preventDefault(), o(this, i, q).call(this));
+    super(...arguments), C(this, i), this._users = [], this._columns = [], this._loadFailed = !1, this._saving = !1, this._orphanAssignee = !1, this._tagText = "", this._knownTags = [], this._suggestionsOpen = !1, this._suggestion = -1, C(this, T), C(this, b, !1), C(this, P, (t) => {
+      m(this, b) || !m(this, i, w) || (t.stopImmediatePropagation(), t.preventDefault(), o(this, i, q).call(this));
     });
   }
   // --- Lifecycle ------------------------------------------------------------------------------------------------------------------
@@ -348,7 +348,7 @@ let u = class extends Et {
   }
 };
 T = /* @__PURE__ */ new WeakMap();
-y = /* @__PURE__ */ new WeakMap();
+b = /* @__PURE__ */ new WeakMap();
 i = /* @__PURE__ */ new WeakSet();
 gt = function() {
   let t = this;
@@ -388,10 +388,10 @@ q = async function() {
     } catch {
       return;
     }
-  A(this, y, !0), this._submitModal();
+  A(this, b, !0), this._submitModal();
 };
 O = async function() {
-  m(this, y) || (A(this, y, !0), this.updateValue({ changed: !0 }), await J(this, "danger", this.localize.term("esattoDevOps_goneMessage")), this._submitModal());
+  m(this, b) || (A(this, b, !0), this.updateValue({ changed: !0 }), await J(this, "danger", this.localize.term("esattoDevOps_goneMessage")), this._submitModal());
 };
 g = function(t) {
   this._draft && (this._draft = { ...this._draft, ...t });
@@ -407,7 +407,7 @@ tt = function() {
 ft = function(t) {
   this._draft && o(this, i, g).call(this, { tags: this._draft.tags.filter((e) => e !== t) });
 };
-bt = function(t) {
+yt = function(t) {
   const e = m(this, i, tt);
   if ((t.key === "ArrowDown" || t.key === "ArrowUp") && !this._suggestionsOpen)
     t.preventDefault(), this._suggestionsOpen = !0;
@@ -418,7 +418,7 @@ bt = function(t) {
     this._suggestion = (this._suggestion + s + e.length) % e.length;
   } else t.key === "Escape" && e.length > 0 ? (t.preventDefault(), t.stopPropagation(), this._suggestionsOpen = !1) : t.key === "Enter" && this._suggestion >= 0 && e[this._suggestion] !== void 0 ? (t.preventDefault(), o(this, i, x).call(this, e[this._suggestion])) : (t.key === "Enter" || t.key === ",") && (t.preventDefault(), o(this, i, x).call(this, t.target.value));
 };
-yt = function(t) {
+bt = function(t) {
   this._tagText = t.target.value, this._suggestion = -1, this._suggestionsOpen = !0;
 };
 $t = async function() {
@@ -469,7 +469,7 @@ Tt = async function() {
       return;
     }
     try {
-      await At(t.id), A(this, y, !0), this.updateValue({ changed: !0 }), this._submitModal();
+      await At(t.id), A(this, b, !0), this.updateValue({ changed: !0 }), this._submitModal();
     } catch (e) {
       E(e) ? await o(this, i, O).call(this) : this._error = I(this.localize.term("esattoDevOps_deleteFailed"), e);
     }
@@ -495,9 +495,9 @@ kt = function(t) {
           placeholder=${this.localize.term("esattoDevOps_tagsPlaceholder")}
           maxlength="30"
           .value=${this._tagText}
-          @input=${o(this, i, yt)}
+          @input=${o(this, i, bt)}
           @focusin=${() => this._suggestionsOpen = !0}
-          @keydown=${o(this, i, bt)}
+          @keydown=${o(this, i, yt)}
           @blur=${() => {
     this._suggestionsOpen = !1, this._tagText.trim() !== "" && o(this, i, x).call(this, this._tagText);
   }}></uui-input>

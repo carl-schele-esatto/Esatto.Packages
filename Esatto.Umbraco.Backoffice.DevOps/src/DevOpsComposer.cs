@@ -40,6 +40,16 @@ public sealed class DevOpsComposer : IComposer
         builder.Services.AddSingleton<ITicketCreatedHandler>(services => services.GetRequiredService<TicTacService>());
         builder.Services.AddRecurringBackgroundJob<TicTacActivityJob>();
 
+        // Email notifications: the services tell the handler what happens to a card; it queues the mail; a background job sends it through
+        // the site's own mail settings.
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddSingleton<INotificationStore, NotificationStore>();
+        builder.Services.AddSingleton<IDevOpsMailer, UmbracoDevOpsMailer>();
+        builder.Services.AddSingleton<IDevOpsLinks, UmbracoDevOpsLinks>();
+        builder.Services.AddSingleton<NotificationService>();
+        builder.Services.AddSingleton<ITicketEventHandler>(services => services.GetRequiredService<NotificationService>());
+        builder.Services.AddRecurringBackgroundJob<NotificationMailJob>();
+
         builder.AddNotificationAsyncHandler<UmbracoApplicationStartingNotification, RunDevOpsMigration>();
     }
 }

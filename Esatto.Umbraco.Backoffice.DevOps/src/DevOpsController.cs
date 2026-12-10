@@ -104,7 +104,8 @@ public sealed class DevOpsController(BoardService board, TicketService tickets, 
     {
         var status = exception.Error switch
         {
-            DevOpsError.TicketNotFound or DevOpsError.ColumnNotFound or DevOpsError.CommentNotFound or DevOpsError.TicTacActivityNotFound => StatusCodes.Status404NotFound,
+            DevOpsError.TicketNotFound or DevOpsError.ColumnNotFound or DevOpsError.CommentNotFound or DevOpsError.TicTacActivityNotFound
+                or DevOpsError.NotificationEventNotFound or DevOpsError.NotificationMailNotFound => StatusCodes.Status404NotFound,
             DevOpsError.Forbidden => StatusCodes.Status403Forbidden,
             _ => StatusCodes.Status400BadRequest,
         };

@@ -5,13 +5,13 @@ namespace Esatto.Umbraco.Backoffice.DevOps.Tests;
 public class DevOpsMigrationPlanTests
 {
     [Fact]
-    public void Migration_plan_creates_the_tables_then_adds_the_status_column_then_the_TicTac_tables_then_the_effort_column_then_the_priority_column()
+    public void Migration_plan_creates_the_tables_then_adds_the_status_column_then_the_TicTac_tables_then_the_effort_column_then_the_priority_column_then_the_notification_tables()
     {
         var plan = new DevOpsMigrationPlan();
 
         // Umbraco also keeps a null entry in Transitions for the end of the chain; only real steps count.
         var steps = plan.Transitions.Values.Where(transition => transition is not null).ToList();
-        Assert.Equal(5, steps.Count);
+        Assert.Equal(6, steps.Count);
 
         var create = plan.Transitions[string.Empty]!;
         Assert.Equal("create-devops-tables", create.TargetState);
@@ -39,7 +39,12 @@ public class DevOpsMigrationPlanTests
         Assert.Equal("add-priority-column", addPriority.TargetState);
         Assert.Equal(typeof(AddPriorityColumnMigration), addPriority.MigrationType);
 
-        Assert.Equal("add-priority-column", plan.FinalState);
+        // The notification tables are the last step: a site that already has the board gets them on its next start; a new site runs every step in turn.
+        var addNotifications = plan.Transitions["add-priority-column"]!;
+        Assert.Equal("add-notification-tables", addNotifications.TargetState);
+        Assert.Equal(typeof(AddNotificationTablesMigration), addNotifications.MigrationType);
+
+        Assert.Equal("add-notification-tables", plan.FinalState);
     }
 
     [Fact]

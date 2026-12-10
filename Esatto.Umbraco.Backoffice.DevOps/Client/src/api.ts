@@ -188,3 +188,55 @@ export const getTicTacProjects = () => get<TicTacProjectOption[]>('tictac/projec
 
 /** Puts a failed row back in the queue. There is no delete for an activity: Tic-Tac has none. Answers with the list as it is now. */
 export const retryTicTacActivity = (id: number) => post<TicTacOverview>(`tictac/activities/${id}/retry`, undefined);
+
+// The Notifications tab (NotificationsController): which card events send email, to whom, and the log of what was sent. camelCase mirrors
+// of the C# records. Times are ISO text in UTC.
+
+/** One card event: whether it sends email, and to which addresses (kept when it is switched off). */
+export interface NotificationEvent {
+  /** One of NOTIFICATION_EVENTS (notifications.ts); a server newer than this client may send another. */
+  key: string;
+  enabled: boolean;
+  recipients: string[];
+}
+
+/** One email in the log: queued as `Pending`, taken by the background job as `Sending`, then `Sent` or `Failed` (with `error`). */
+export interface NotificationMail {
+  id: number;
+  eventKey: string;
+  ticketId: number;
+  /** The card's title when the email was written; the card may be gone or renamed since. */
+  ticketTitle: string;
+  recipient: string;
+  state: 'Pending' | 'Sending' | 'Sent' | 'Failed';
+  error: string | null;
+  createdUtc: string;
+  changedUtc: string;
+}
+
+export interface NotificationsOverview {
+  /** False when the site has no mail settings (Umbraco:CMS:Global:Smtp): emails are listed as failed. */
+  emailConfigured: boolean;
+  /** The address emails are sent from, when the site has one. */
+  fromAddress: string | null;
+  events: NotificationEvent[];
+  /** The latest emails, newest first. */
+  mails: NotificationMail[];
+}
+
+export interface TestMailResult {
+  sent: boolean;
+  error: string | null;
+}
+
+export const getNotifications = () => get<NotificationsOverview>('notifications');
+
+/** Sets one event's switch and addresses. 400s: `InvalidRecipient`, `TooManyRecipients`, `NoRecipients` (on with nobody to send to). Answers with the overview. */
+export const saveNotificationEvent = (key: string, enabled: boolean, recipients: string[]) =>
+  put<NotificationsOverview>(`notifications/events/${encodeURIComponent(key)}`, { enabled, recipients });
+
+/** Sends one email at once (not queued) to the address and says whether it went. */
+export const sendTestMail = (address: string) => post<TestMailResult>('notifications/test', { address });
+
+/** Puts a failed email back in the queue. Answers with the overview as it is now. */
+export const retryNotificationMail = (id: number) => post<NotificationsOverview>(`notifications/mails/${id}/retry`, undefined);

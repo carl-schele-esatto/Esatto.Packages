@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import en from '../src/lang/en';
 
 // The manifest is static JSON that Umbraco loads; nothing type-checks it, so these tests keep it honest.
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), 'utf8');
@@ -50,6 +51,62 @@ describe('umbraco-package.json', () => {
       const entryName = path.slice(PACKAGE_FOLDER.length, -'.js'.length);
       expect(viteConfig).toContain(`'${entryName}'`);
     }
+  });
+});
+
+describe('the section views', () => {
+  interface View extends Extension {
+    elementName?: string;
+    weight?: number;
+    meta?: { label?: string; pathname?: string; icon?: string };
+  }
+  const views = manifest.extensions.filter((extension) => extension.type === 'sectionView') as View[];
+  const view = (alias: string): View | undefined => views.find((candidate) => candidate.alias === alias);
+
+  it('are the Board, TicTac and Notifications tabs, each with its own pathname and weight, in that order', () => {
+    expect(views.map((candidate) => candidate.alias)).toEqual(['Esatto.DevOps.Board', 'Esatto.DevOps.TicTac', 'Esatto.DevOps.Notifications']);
+    expect(new Set(views.map((candidate) => candidate.meta?.pathname)).size).toBe(views.length);
+    expect(new Set(views.map((candidate) => candidate.weight)).size).toBe(views.length);
+
+    const weights = views.map((candidate) => candidate.weight ?? 0);
+    expect(weights).toEqual([...weights].sort((a, b) => b - a));
+  });
+
+  it('all show only in the DevOps section', () => {
+    for (const candidate of views) {
+      expect(candidate.conditions, candidate.alias).toEqual([{ alias: 'Umb.Condition.SectionAlias', match: 'Esatto.DevOps' }]);
+    }
+  });
+
+  it('the Notifications tab is registered as the third tab', () => {
+    const notifications = view('Esatto.DevOps.Notifications');
+
+    expect(notifications).toMatchObject({
+      type: 'sectionView',
+      name: 'Esatto DevOps Notifications',
+      element: `${PACKAGE_FOLDER}devops-notifications-view.js`,
+      elementName: 'esatto-devops-notifications-view',
+      weight: 80,
+      meta: { label: '#esattoDevOps_notificationsTab', pathname: 'notifications', icon: 'icon-message' },
+    });
+    expect(notifications?.weight).toBeLessThan(view('Esatto.DevOps.TicTac')?.weight ?? 0);
+  });
+
+  it('the element the Notifications tab names is defined by its source file, which is built', () => {
+    const source = read('../src/devops-notifications-view.element.ts');
+
+    expect(source).toContain("@customElement('esatto-devops-notifications-view')");
+    expect(viteConfig).toContain("'devops-notifications-view': 'src/devops-notifications-view.element.ts'");
+  });
+
+  it('every tab label is a text the English file has', () => {
+    const texts = en.esattoDevOps as Record<string, string>;
+    for (const candidate of views) {
+      const key = /^#esattoDevOps_(\w+)$/.exec(candidate.meta?.label ?? '')?.[1];
+      expect(key, candidate.alias).toBeTruthy();
+      expect(texts[key as string], candidate.alias).toBeTruthy();
+    }
+    expect(texts.notificationsTab).toBe('Notifications');
   });
 });
 

@@ -22,7 +22,8 @@ public sealed class DevOpsMigrationPlan : MigrationPlan
             .To<AddStatusColumnMigration>("add-status-column")
             .To<AddTicTacTablesMigration>("add-tictac-tables")
             .To<AddEffortColumnMigration>("add-effort-column")
-            .To<AddPriorityColumnMigration>("add-priority-column");
+            .To<AddPriorityColumnMigration>("add-priority-column")
+            .To<AddNotificationTablesMigration>("add-notification-tables");
     }
 }
 
@@ -79,6 +80,21 @@ public sealed class AddTicTacTablesMigration : AsyncMigrationBase
 /// Adds the ticket effort (story points) column to tables made before it existed. A site that is new gets the column from the first step
 /// (the entity has it), so the check makes this step do nothing there. The column is nullable: null is not estimated.
 /// </summary>
+/// <summary>The two notification tables, for sites that already have the board; a site that is new gets them in turn with the rest.</summary>
+public sealed class AddNotificationTablesMigration : AsyncMigrationBase
+{
+    public AddNotificationTablesMigration(IMigrationContext context) : base(context)
+    {
+    }
+
+    protected override Task MigrateAsync()
+    {
+        if (!TableExists(NotificationRuleEntity.TableName)) Create.Table<NotificationRuleEntity>().Do();
+        if (!TableExists(NotificationMailEntity.TableName)) Create.Table<NotificationMailEntity>().Do();
+        return Task.CompletedTask;
+    }
+}
+
 public sealed class AddEffortColumnMigration : AsyncMigrationBase
 {
     public AddEffortColumnMigration(IMigrationContext context) : base(context)

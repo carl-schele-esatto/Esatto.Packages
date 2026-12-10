@@ -4,7 +4,8 @@ namespace Esatto.Umbraco.Backoffice.DevOps;
 
 /// <summary>
 /// Tickets: create, read, edit, move and delete. Every method is one transaction: it changes everything or nothing. Creating also tells the
-/// <see cref="ITicketCreatedHandler"/>s (the TicTac activity), once the ticket is stored.
+/// <see cref="ITicketCreatedHandler"/>s (the TicTac activity), once the ticket is stored. Every change that someone may want to hear about is
+/// told to the <see cref="ITicketEventHandler"/>s (the email notifications) after it is committed; a handler that fails never fails the change.
 /// </summary>
 public sealed class TicketService(
     IDevOpsStore store,
@@ -12,13 +13,15 @@ public sealed class TicketService(
     IRichTextSanitizer sanitizer,
     TimeProvider time,
     IEnumerable<ITicketCreatedHandler>? createdHandlers = null,
-    ILogger<TicketService>? logger = null)
+    ILogger<TicketService>? logger = null,
+    IEnumerable<ITicketEventHandler>? eventHandlers = null)
 {
     /// <summary>A new ticket with just a title, at the top of the first column.</summary>
     public TicketView Create(string title)
     {
         var created = CreateStored(title);
         NotifyCreated(created);
+        Raise(NotificationEvents.TicketCreated, created.Id, created.Title);
         return created;
     }
 
@@ -69,72 +72,147 @@ public sealed class TicketService(
     public TicketView Get(int id) => store.InTransaction(data => View(data, Find(data, id)));
 
     /// <summary>Saves the edit form: title, description, acceptance criteria, assignee and tags. Never changes column or position.</summary>
-    public TicketView Update(int id, TicketEdit edit) => store.InTransaction(data =>
+    public TicketView Update(int id, TicketEdit edit)
     {
-        var ticket = Find(data, id);
+        var (view, changes) = store.InTransaction(data =>
+        {
+            var ticket = Find(data, id);
 
-        var title = CleanTitle(edit.Title);
-        if (edit.AssigneeKey is { } assignee && !users.Exists(assignee))
-            throw new DevOpsException(DevOpsError.AssigneeNotFound, "That user no longer exists.");
-        var status = edit.Status is null ? ticket.Status : CleanStatus(edit.Status);
-        var effort = edit.Effort is null ? ticket.Effort : CleanEffort(edit.Effort.Value);
-        var priority = edit.Priority is null ? ticket.Priority : CleanPriority(edit.Priority.Value);
-        var tagsJson = TagList.Format(CleanTags(edit.Tags));
-        if (tagsJson.Length > DevOpsConstants.TagsStorageMaxLength)
-            throw new DevOpsException(DevOpsError.TagTooLong, "The tags are too long together.");
-        var description = CleanContent(edit.Description);
-        var acceptanceCriteria = CleanContent(edit.AcceptanceCriteria);
+            var title = CleanTitle(edit.Title);
+            if (edit.AssigneeKey is { } assignee && !users.Exists(assignee))
+                throw new DevOpsException(DevOpsError.AssigneeNotFound, "That user no longer exists.");
+            var status = edit.Status is null ? ticket.Status : CleanStatus(edit.Status);
+            var effort = edit.Effort is null ? ticket.Effort : CleanEffort(edit.Effort.Value);
+            var priority = edit.Priority is null ? ticket.Priority : CleanPriority(edit.Priority.Value);
+            var tagsJson = TagList.Format(CleanTags(edit.Tags));
+            if (tagsJson.Length > DevOpsConstants.TagsStorageMaxLength)
+                throw new DevOpsException(DevOpsError.TagTooLong, "The tags are too long together.");
+            var description = CleanContent(edit.Description);
+            var acceptanceCriteria = CleanContent(edit.AcceptanceCriteria);
 
-        ticket.Title = title;
-        ticket.Description = description;
-        ticket.AcceptanceCriteria = acceptanceCriteria;
-        ticket.AssigneeKey = edit.AssigneeKey;
-        ticket.TagsJson = tagsJson;
-        ticket.Status = status;
-        ticket.Effort = effort;
-        ticket.Priority = priority;
-        ticket.UpdatedUtc = time.GetUtcNow().UtcDateTime;
-        data.Update(ticket);
+            var before = new EditChanges(ticket.Title, ticket.Status, status, ticket.AssigneeKey, edit.AssigneeKey, ticket.Priority, priority);
 
-        return View(data, ticket);
-    });
+            ticket.Title = title;
+            ticket.Description = description;
+            ticket.AcceptanceCriteria = acceptanceCriteria;
+            ticket.AssigneeKey = edit.AssigneeKey;
+            ticket.TagsJson = tagsJson;
+            ticket.Status = status;
+            ticket.Effort = effort;
+            ticket.Priority = priority;
+            ticket.UpdatedUtc = time.GetUtcNow().UtcDateTime;
+            data.Update(ticket);
+
+            return (View(data, ticket), before with { Title = title });
+        });
+
+        RaiseEdits(id, changes);
+        return view;
+    }
 
     /// <summary>
     /// Puts the ticket at <paramref name="index"/> in the column (clamped to the column), renumbers the columns it left and
     /// entered, and says what order each now has. A move is not an edit: <c>UpdatedUtc</c> stays.
     /// </summary>
-    public MoveResult Move(int id, int columnId, int index) => store.InTransaction(data =>
+    public MoveResult Move(int id, int columnId, int index)
     {
-        var ticket = FindCard(data, id);
-        _ = data.Column(columnId)
-            ?? throw new DevOpsException(DevOpsError.ColumnNotFound, "That column no longer exists.");
+        string? title = null, fromColumn = null, toColumn = null;
 
-        var sourceId = ticket.ColumnId;
-        var left = data.TicketCardsInColumn(sourceId).Where(other => other.Id != id).ToList();
-        var entered = sourceId == columnId ? left : data.TicketCardsInColumn(columnId).Where(other => other.Id != id).ToList();
-
-        entered.Insert(Math.Clamp(index, 0, entered.Count), ticket);
-        Place(data, columnId, entered);
-
-        var orders = new List<ColumnOrder>();
-        if (sourceId != columnId)
+        var result = store.InTransaction(data =>
         {
-            Place(data, sourceId, left);
-            orders.Add(new ColumnOrder(sourceId, left.Select(other => other.Id).ToList()));
-        }
+            var ticket = FindCard(data, id);
+            var target = data.Column(columnId)
+                ?? throw new DevOpsException(DevOpsError.ColumnNotFound, "That column no longer exists.");
 
-        orders.Add(new ColumnOrder(columnId, entered.Select(other => other.Id).ToList()));
-        return new MoveResult(orders);
-    });
+            var sourceId = ticket.ColumnId;
+            var left = data.TicketCardsInColumn(sourceId).Where(other => other.Id != id).ToList();
+            var entered = sourceId == columnId ? left : data.TicketCardsInColumn(columnId).Where(other => other.Id != id).ToList();
+
+            entered.Insert(Math.Clamp(index, 0, entered.Count), ticket);
+            Place(data, columnId, entered);
+
+            var orders = new List<ColumnOrder>();
+            if (sourceId != columnId)
+            {
+                Place(data, sourceId, left);
+                orders.Add(new ColumnOrder(sourceId, left.Select(other => other.Id).ToList()));
+
+                (title, fromColumn, toColumn) = (ticket.Title, data.Column(sourceId)?.Name, target.Name);
+            }
+
+            orders.Add(new ColumnOrder(columnId, entered.Select(other => other.Id).ToList()));
+            return new MoveResult(orders);
+        });
+
+        if (title is not null) Raise(NotificationEvents.TicketMoved, id, title, fromColumn, toColumn);
+        return result;
+    }
 
     /// <summary>Deletes the ticket and its comments, and closes the gap it leaves in its column.</summary>
-    public void Delete(int id) => store.InTransaction(data =>
+    public void Delete(int id)
     {
-        var ticket = FindCard(data, id);
-        data.DeleteTicket(id);
-        Place(data, ticket.ColumnId, data.TicketCardsInColumn(ticket.ColumnId));
-        return 0;
-    });
+        var title = store.InTransaction(data =>
+        {
+            var ticket = FindCard(data, id);
+            data.DeleteTicket(id);
+            Place(data, ticket.ColumnId, data.TicketCardsInColumn(ticket.ColumnId));
+            return ticket.Title;
+        });
+
+        Raise(NotificationEvents.TicketDeleted, id, title);
+    }
+
+    // ---- telling the event handlers ----
+
+    /// <summary>What an edit changed, as far as an event cares: the old and the new status, assignee and priority.</summary>
+    private sealed record EditChanges(string Title, string OldStatus, string NewStatus, Guid? OldAssignee, Guid? NewAssignee, int? OldPriority, int? NewPriority);
+
+    /// <summary>One event for each of status, assignee and priority that the edit changed, in that order; none when it changed none of them.</summary>
+    private void RaiseEdits(int id, EditChanges changes)
+    {
+        if (eventHandlers is null) return;
+
+        var statusChanged = changes.OldStatus != changes.NewStatus;
+        var assigneeChanged = changes.OldAssignee != changes.NewAssignee;
+        var priorityChanged = (changes.OldPriority ?? DevOpsConstants.NoPriority) != (changes.NewPriority ?? DevOpsConstants.NoPriority);
+        if (!statusChanged && !assigneeChanged && !priorityChanged) return;
+
+        if (statusChanged) Raise(NotificationEvents.StatusChanged, id, changes.Title, changes.OldStatus, changes.NewStatus);
+        if (assigneeChanged)
+        {
+            var names = users.Names(new[] { changes.OldAssignee, changes.NewAssignee }.OfType<Guid>());
+            string? NameOf(Guid? key) => key is { } known ? names.GetValueOrDefault(known, DevOpsConstants.UnknownUser) : null;
+            Raise(NotificationEvents.AssigneeChanged, id, changes.Title, NameOf(changes.OldAssignee), NameOf(changes.NewAssignee));
+        }
+        if (priorityChanged) Raise(NotificationEvents.PriorityChanged, id, changes.Title, PriorityText(changes.OldPriority), PriorityText(changes.NewPriority));
+    }
+
+    private static string PriorityText(int? priority) => priority is { } level && level != DevOpsConstants.NoPriority ? $"P{level}" : "not set";
+
+    /// <summary>Tells every event handler, after the commit. A handler's failure is logged and ignored: what the user did has happened.</summary>
+    private void Raise(string kind, int ticketId, string title, string? from = null, string? to = null)
+    {
+        if (eventHandlers is null) return;
+        var handlers = eventHandlers.ToList();
+        if (handlers.Count == 0) return;
+
+        var ticketEvent = new TicketEvent(kind, ticketId, title, ActorName(), from, to);
+        foreach (var handler in handlers)
+        {
+            try
+            {
+                handler.Handle(ticketEvent);
+            }
+            catch (Exception exception)
+            {
+                logger?.LogError(exception, "{Handler} failed for {Kind} on the ticket {TicketId}; the change was made.", handler.GetType().Name, kind, ticketId);
+            }
+        }
+    }
+
+    /// <summary>The name of the signed-in user, or null when there is none or they cannot be found.</summary>
+    private string? ActorName() =>
+        users.CurrentKey is { } key && users.Names([key]).TryGetValue(key, out var name) ? name : null;
 
     private static DevOpsTicketEntity Find(IDevOpsData data, int id) =>
         data.Ticket(id) ?? throw new DevOpsException(DevOpsError.TicketNotFound, "That ticket no longer exists.");

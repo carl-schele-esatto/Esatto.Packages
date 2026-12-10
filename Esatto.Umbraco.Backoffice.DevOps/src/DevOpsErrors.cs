@@ -30,6 +30,12 @@ public enum DevOpsError
     TicTacActivityNotFound,
     TicTacActivityState,
     TicTacFailed,
+    InvalidRecipient,
+    TooManyRecipients,
+    NoRecipients,
+    NotificationEventNotFound,
+    NotificationMailNotFound,
+    NotificationMailState,
 }
 
 public sealed class DevOpsException(DevOpsError error, string message) : Exception(message)

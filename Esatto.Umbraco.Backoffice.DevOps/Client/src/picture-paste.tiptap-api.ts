@@ -188,9 +188,48 @@ const PasteAndDrop = Extension.create({
   },
 });
 
+/**
+ * A picture is a thumbnail until it is clicked, which opens it up (it becomes the selected node, and the cursor over it turns to zoom-out).
+ * Clicking it again closes it: the editor itself leaves an already selected picture selected, so the zoom-out cursor would promise
+ * something that never happens. Closing it puts the cursor in the text after the picture (a paragraph is made there when the picture is
+ * the last thing in the field), which un-selects it.
+ */
+const PictureToggle = Extension.create({
+  name: 'esattoPictureToggle',
+
+  onCreate() {
+    const editor = this.editor;
+    const dom = editor.view.dom;
+    let openedBeforeClick: HTMLElement | undefined;
+
+    // The editor selects a clicked picture while the button comes up, before the click event: what was open has to be noted at mouse down.
+    dom.addEventListener(
+      'mousedown',
+      (event: MouseEvent) => {
+        openedBeforeClick = undefined;
+        const target = event.target;
+        if (!(target instanceof HTMLImageElement) || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+        const selection = editor.state.selection as { node?: { type: { name: string } }; from: number };
+        if (selection.node?.type.name === 'image' && editor.view.nodeDOM(selection.from) === target) openedBeforeClick = target;
+      },
+      { capture: true },
+    );
+
+    dom.addEventListener('click', (event: MouseEvent) => {
+      const picture = openedBeforeClick;
+      openedBeforeClick = undefined;
+      if (!picture || event.target !== picture || editor.isDestroyed) return;
+
+      const after = editor.state.selection.to;
+      if (editor.state.doc.nodeAt(after)?.isTextblock) editor.commands.setTextSelection(after + 1);
+      else editor.chain().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run();
+    });
+  },
+});
+
 export default class EsattoDevOpsPicturesExtensionApi extends UmbTiptapExtensionApiBase {
   getTiptapExtensions() {
-    return [Picture, PasteAndDrop];
+    return [Picture, PasteAndDrop, PictureToggle];
   }
 
   override getStyles() {
