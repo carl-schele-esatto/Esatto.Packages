@@ -1,8 +1,10 @@
-import { css as j, state as v, customElement as J, html as n, nothing as p, repeat as F } from "@umbraco-cms/backoffice/external/lit";
-import { UmbLitElement as Q } from "@umbraco-cms/backoffice/lit-element";
-import { a as Y, n as S, b as Z, d as C, e as tt, r as et } from "./notify.js";
-import { A as it } from "./auto-refresh.js";
-const st = [
+import { css as ot, state as u, customElement as lt, html as l, nothing as d, repeat as N } from "@umbraco-cms/backoffice/external/lit";
+import { UmbLitElement as rt } from "@umbraco-cms/backoffice/lit-element";
+import { a as ct, n as M, b as dt, d as I, e as ht, r as pt } from "./notify.js";
+import { A as ut } from "./auto-refresh.js";
+import { a as b } from "./board-style.js";
+import { s as ft, p as P, h as _t } from "./section-style.js";
+const vt = [
   "TicketCreated",
   "TicketMoved",
   "StatusChanged",
@@ -10,208 +12,303 @@ const st = [
   "PriorityChanged",
   "CommentAdded",
   "TicketDeleted"
-], at = ["Pending", "Sending", "Sent", "Failed"], ot = 10, rt = (t) => `esattoDevOps_notificationEvent${t}`, nt = (t) => `esattoDevOps_notificationEvent${t}Hint`, L = (t) => st.includes(t), lt = (t) => `esattoDevOps_notificationState_${at.includes(t) ? t : "unknown"}`, ct = (t) => {
+], yt = ["Pending", "Sending", "Sent", "Failed"], mt = 10, $t = (t) => `esattoDevOps_notificationEvent${t}`, gt = (t) => `esattoDevOps_notificationEvent${t}Hint`, q = (t) => vt.includes(t), wt = (t) => `esattoDevOps_notificationState_${yt.includes(t) ? t : "unknown"}`, kt = (t) => {
   switch (t) {
     case "Sent":
-      return "positive";
+      return 150;
     case "Failed":
-      return "danger";
+      return 2;
     case "Sending":
-      return "warning";
+      return 38;
     default:
-      return "default";
+      return null;
   }
-}, ut = (t) => t.state === "Failed";
-function M(t) {
+}, bt = (t) => t.state === "Failed";
+function m(t) {
   const e = /* @__PURE__ */ new Set(), i = [];
-  for (const r of t.split(/[\r\n,;]+/)) {
-    const o = r.trim();
+  for (const n of t.split(/[\r\n,;]+/)) {
+    const o = n.trim();
     if (o === "") continue;
     const c = o.toLowerCase();
     e.has(c) || (e.add(c), i.push(o));
   }
   return i;
 }
-const N = (t) => t.join(`
+const E = (t) => t.join(`
 `);
-function $(t, e) {
+function z(t, e) {
+  return E(m(`${t}
+${e.replace(/\s+/g, `
+`)}`));
+}
+function xt(t, e) {
+  const i = e.toLowerCase();
+  return E(m(t).filter((n) => n.toLowerCase() !== i));
+}
+const Dt = (t) => /^[^\s@<>",;]+@[^\s@<>",;]+$/.test(t);
+function R(t, e) {
   if (t.enabled !== e.enabled) return !0;
-  const i = M(e.text);
-  return i.length !== t.recipients.length ? !0 : i.some((r, o) => r.toLowerCase() !== t.recipients[o].toLowerCase());
+  const i = m(e.text);
+  return i.length !== t.recipients.length ? !0 : i.some((n, o) => n.toLowerCase() !== t.recipients[o].toLowerCase());
 }
-const dt = (t, e) => !$(t, { enabled: e.enabled, text: N(e.recipients) });
-function ht(t, e, i) {
-  const r = {};
+const Ot = (t, e) => !R(t, { enabled: e.enabled, text: E(e.recipients) });
+function zt(t, e, i) {
+  const n = {};
   for (const [o, c] of Object.entries(i)) {
-    const u = e.find((z) => z.key === o);
-    if (!u) continue;
-    const k = t.find((z) => z.key === o);
-    (k === void 0 || $(k, c) || dt(k, u)) && (r[o] = c);
+    const f = e.find((A) => A.key === o);
+    if (!f) continue;
+    const g = t.find((A) => A.key === o);
+    (g === void 0 || R(g, c) || Ot(g, f)) && (n[o] = c);
   }
-  return r;
+  return n;
 }
-var pt = Object.defineProperty, vt = Object.getOwnPropertyDescriptor, I = (t) => {
+var St = Object.defineProperty, Et = Object.getOwnPropertyDescriptor, U = (t) => {
   throw TypeError(t);
-}, d = (t, e, i, r) => {
-  for (var o = r > 1 ? void 0 : r ? vt(e, i) : e, c = t.length - 1, u; c >= 0; c--)
-    (u = t[c]) && (o = (r ? u(e, i, o) : u(o)) || o);
-  return r && o && pt(e, i, o), o;
-}, T = (t, e, i) => e.has(t) || I("Cannot " + i), h = (t, e, i) => (T(t, e, "read from private field"), i ? i.call(t) : e.get(t)), m = (t, e, i) => e.has(t) ? I("Cannot add the same private member more than once") : e instanceof WeakSet ? e.add(t) : e.set(t, i), ft = (t, e, i, r) => (T(t, e, "write to private field"), e.set(t, i), i), a = (t, e, i) => (T(t, e, "access private method"), i), P = (t, e, i, r) => ({
+}, p = (t, e, i, n) => {
+  for (var o = n > 1 ? void 0 : n ? Et(e, i) : e, c = t.length - 1, f; c >= 0; c--)
+    (f = t[c]) && (o = (n ? f(e, i, o) : f(o)) || o);
+  return n && o && St(e, i, o), o;
+}, H = (t, e, i) => e.has(t) || U("Cannot " + i), _ = (t, e, i) => (H(t, e, "read from private field"), i ? i.call(t) : e.get(t)), w = (t, e, i) => e.has(t) ? U("Cannot add the same private member more than once") : e instanceof WeakSet ? e.add(t) : e.set(t, i), Rt = (t, e, i, n) => (H(t, e, "write to private field"), e.set(t, i), i), a = (t, e, i) => (H(t, e, "access private method"), i), B = (t, e, i, n) => ({
   set _(o) {
-    ft(t, e, o);
+    Rt(t, e, o);
   },
   get _() {
-    return h(t, e, r);
+    return _(t, e, n);
   }
-}), _, g, s, f, x, b, w, W, R, O, y, D, H, E, K, A, V, q, U, B, G, X;
-let l = class extends Q {
+}), y, x, s, v, T, D, O, G, h, W, k, C, K, X, J, Q, $, S, F, Y, L, Z, V, j, tt, et, it, st, at, nt;
+let r = class extends rt {
   constructor() {
-    super(...arguments), m(this, s), this._loadFailed = !1, this._drafts = {}, this._rowErrors = {}, this._saving = /* @__PURE__ */ new Set(), this._testAddress = "", this._testSending = !1, this._retrying = /* @__PURE__ */ new Set(), m(this, _, 0), m(this, g, new it(
-      () => a(this, s, f).call(this, !0),
+    super(...arguments), w(this, s), this._loadFailed = !1, this._drafts = {}, this._typed = {}, this._rowErrors = {}, this._saving = /* @__PURE__ */ new Set(), this._testAddress = "", this._testSending = !1, this._retrying = /* @__PURE__ */ new Set(), w(this, y, 0), w(this, x, new ut(
+      () => a(this, s, v).call(this, !0),
       () => document.visibilityState === "visible"
-    )), m(this, b, () => {
-      document.visibilityState === "visible" && a(this, s, f).call(this, !0);
-    }), m(this, w, () => {
-      a(this, s, f).call(this, !0);
+    )), w(this, D, () => {
+      document.visibilityState === "visible" && a(this, s, v).call(this, !0);
+    }), w(this, O, () => {
+      a(this, s, v).call(this, !0);
     });
   }
   connectedCallback() {
-    super.connectedCallback(), document.addEventListener("visibilitychange", h(this, b)), window.addEventListener("focus", h(this, w)), h(this, g).start(), a(this, s, f).call(this);
+    super.connectedCallback(), document.addEventListener("visibilitychange", _(this, D)), window.addEventListener("focus", _(this, O)), _(this, x).start(), a(this, s, v).call(this);
   }
   disconnectedCallback() {
-    super.disconnectedCallback(), document.removeEventListener("visibilitychange", h(this, b)), window.removeEventListener("focus", h(this, w)), h(this, g).stop();
+    super.disconnectedCallback(), document.removeEventListener("visibilitychange", _(this, D)), window.removeEventListener("focus", _(this, O)), _(this, x).stop();
   }
   render() {
-    return this._overview ? n`<p class="intro">${this.localize.term("esattoDevOps_notificationsIntro", ot)}</p>
-      ${a(this, s, V).call(this, this._overview)}${a(this, s, U).call(this, this._overview)}${a(this, s, B).call(this)}${a(this, s, X).call(this, this._overview)}` : this._loadFailed ? n`<div class="state">
+    return this._overview ? l`${a(this, s, j).call(this, this._overview)}${a(this, s, it).call(this, this._overview)}${a(this, s, st).call(this)}${a(this, s, nt).call(this, this._overview)}` : this._loadFailed ? l`<div class="state">
             <p>${this.localize.term("esattoDevOps_notificationsLoadFailed")}</p>
-            <uui-button look="primary" label=${this.localize.term("esattoDevOps_tryAgain")} @click=${() => a(this, s, W).call(this)}></uui-button>
-          </div>` : n`<div class="state"><uui-loader aria-label=${this.localize.term("esattoDevOps_notificationsLoading")}></uui-loader></div>`;
+            <uui-button look="primary" label=${this.localize.term("esattoDevOps_tryAgain")} @click=${() => a(this, s, G).call(this)}></uui-button>
+          </div>` : l`<div class="state"><uui-loader aria-label=${this.localize.term("esattoDevOps_notificationsLoading")}></uui-loader></div>`;
   }
 };
-_ = /* @__PURE__ */ new WeakMap();
-g = /* @__PURE__ */ new WeakMap();
+y = /* @__PURE__ */ new WeakMap();
+x = /* @__PURE__ */ new WeakMap();
 s = /* @__PURE__ */ new WeakSet();
-f = async function(t = !1) {
-  const e = ++P(this, _)._;
+v = async function(t = !1) {
+  const e = ++B(this, y)._;
   try {
-    const i = await Y();
-    if (e !== h(this, _)) return;
-    a(this, s, x).call(this, i), this._loadFailed = !1;
+    const i = await ct();
+    if (e !== _(this, y)) return;
+    a(this, s, T).call(this, i), this._loadFailed = !1;
   } catch {
-    if (e !== h(this, _)) return;
-    this._overview ? t || S(this, "danger", this.localize.term("esattoDevOps_notificationsLoadFailed")) : this._loadFailed = !0;
+    if (e !== _(this, y)) return;
+    this._overview ? t || M(this, "danger", this.localize.term("esattoDevOps_notificationsLoadFailed")) : this._loadFailed = !0;
   }
 };
-x = function(t) {
-  P(this, _)._++, this._overview && (this._drafts = ht(this._overview.events, t.events, this._drafts)), this._overview = t;
+T = function(t) {
+  B(this, y)._++, this._overview && (this._drafts = zt(this._overview.events, t.events, this._drafts)), this._overview = t;
 };
-b = /* @__PURE__ */ new WeakMap();
-w = /* @__PURE__ */ new WeakMap();
-W = function() {
-  this._loadFailed = !1, a(this, s, f).call(this);
+D = /* @__PURE__ */ new WeakMap();
+O = /* @__PURE__ */ new WeakMap();
+G = function() {
+  this._loadFailed = !1, a(this, s, v).call(this);
 };
-R = function(t) {
-  return this._drafts[t.key] ?? { enabled: t.enabled, text: N(t.recipients) };
+h = function(t) {
+  return this._drafts[t.key] ?? { enabled: t.enabled, text: E(t.recipients) };
 };
-O = function(t, e) {
-  this._drafts = { ...this._drafts, [t.key]: { ...a(this, s, R).call(this, t), ...e } }, a(this, s, y).call(this, t.key, void 0);
+W = function(t) {
+  const e = a(this, s, h).call(this, t), i = this._typed[t.key] ?? "";
+  return i === "" ? e : { ...e, text: z(e.text, i) };
 };
-y = function(t, e) {
+k = function(t, e) {
+  if ((this._typed[t] ?? "") === e) return;
+  const i = { ...this._typed };
+  e === "" ? delete i[t] : i[t] = e, this._typed = i;
+};
+C = function(t) {
+  if ((this._typed[t.key] ?? "") === "") return;
+  const i = a(this, s, W).call(this, t);
+  i.text !== a(this, s, h).call(this, t).text && a(this, s, $).call(this, t, { text: i.text }), a(this, s, k).call(this, t.key, "");
+};
+K = function(t, e) {
+  a(this, s, $).call(this, t, { text: xt(a(this, s, h).call(this, t).text, e) });
+};
+X = function(t, e) {
+  const i = e.target;
+  if (/[\s,;]/.test(i.value)) {
+    const n = z(a(this, s, h).call(this, t).text, i.value);
+    n !== a(this, s, h).call(this, t).text && a(this, s, $).call(this, t, { text: n }), i.value = "", a(this, s, k).call(this, t.key, "");
+  } else
+    a(this, s, k).call(this, t.key, i.value);
+};
+J = function(t, e) {
+  const i = e.clipboardData?.getData("text") ?? "";
+  if (!/[\s,;]/.test(i.trim())) return;
+  e.preventDefault();
+  const n = e.target, o = z(z(a(this, s, h).call(this, t).text, n.value), i);
+  o !== a(this, s, h).call(this, t).text && a(this, s, $).call(this, t, { text: o }), n.value = "", a(this, s, k).call(this, t.key, "");
+};
+Q = function(t, e) {
+  const i = e.target;
+  if (e.key === "Enter")
+    e.preventDefault(), a(this, s, C).call(this, t);
+  else if (e.key === "Backspace" && i.value === "") {
+    const n = m(a(this, s, h).call(this, t).text);
+    n.length > 0 && a(this, s, K).call(this, t, n[n.length - 1]);
+  }
+};
+$ = function(t, e) {
+  this._drafts = { ...this._drafts, [t.key]: { ...a(this, s, h).call(this, t), ...e } }, a(this, s, S).call(this, t.key, void 0);
+};
+S = function(t, e) {
   if (e === void 0 && !(t in this._rowErrors)) return;
   const i = { ...this._rowErrors };
   e === void 0 ? delete i[t] : i[t] = e, this._rowErrors = i;
 };
-D = function(t, e) {
+F = function(t, e) {
   const i = new Set(this._saving);
   e ? i.add(t) : i.delete(t), this._saving = i;
 };
-H = async function(t) {
+Y = async function(t) {
+  if (this._saving.has(t.key)) return;
+  a(this, s, C).call(this, t);
   const e = this._drafts[t.key];
-  if (!(!e || this._saving.has(t.key) || !$(t, e))) {
-    a(this, s, D).call(this, t.key, !0), a(this, s, y).call(this, t.key, void 0);
+  if (!(!e || !R(t, e))) {
+    a(this, s, F).call(this, t.key, !0), a(this, s, S).call(this, t.key, void 0);
     try {
-      a(this, s, x).call(this, await tt(t.key, e.enabled, M(e.text)));
+      a(this, s, T).call(this, await ht(t.key, e.enabled, m(e.text)));
       const i = this._drafts[t.key];
       if (i && i.enabled === e.enabled && i.text === e.text) {
-        const r = { ...this._drafts };
-        delete r[t.key], this._drafts = r;
+        const n = { ...this._drafts };
+        delete n[t.key], this._drafts = n;
       }
-      S(this, "positive", this.localize.term("esattoDevOps_notificationSaved"));
+      M(this, "positive", this.localize.term("esattoDevOps_notificationSaved"));
     } catch (i) {
-      a(this, s, y).call(this, t.key, C(this.localize.term("esattoDevOps_notificationSaveFailed"), i));
+      a(this, s, S).call(this, t.key, I(this.localize.term("esattoDevOps_notificationSaveFailed"), i));
     } finally {
-      a(this, s, D).call(this, t.key, !1);
+      a(this, s, F).call(this, t.key, !1);
     }
   }
 };
-E = async function() {
+L = async function() {
   const t = this._testAddress.trim();
   if (!(t === "" || this._testSending)) {
     this._testSending = !0, this._testResult = void 0;
     try {
-      const e = await Z(t);
+      const e = await dt(t);
       this._testResult = e.sent ? { ok: !0, text: this.localize.term("esattoDevOps_notificationTestSent", t) } : { ok: !1, text: e.error || this.localize.term("esattoDevOps_notificationTestFailed") };
     } catch (e) {
-      this._testResult = { ok: !1, text: C(this.localize.term("esattoDevOps_notificationTestFailed"), e) };
+      this._testResult = { ok: !1, text: I(this.localize.term("esattoDevOps_notificationTestFailed"), e) };
     } finally {
       this._testSending = !1;
     }
   }
 };
-K = async function(t) {
+Z = async function(t) {
   if (!this._retrying.has(t.id)) {
     this._retrying = new Set(this._retrying).add(t.id);
     try {
-      a(this, s, x).call(this, await et(t.id));
+      a(this, s, T).call(this, await pt(t.id));
     } catch (e) {
-      S(this, "danger", C(this.localize.term("esattoDevOps_notificationRetryFailed"), e)), await a(this, s, f).call(this, !0);
+      M(this, "danger", I(this.localize.term("esattoDevOps_notificationRetryFailed"), e)), await a(this, s, v).call(this, !0);
     } finally {
       const e = new Set(this._retrying);
       e.delete(t.id), this._retrying = e;
     }
   }
 };
-A = function(t) {
-  return L(t) ? this.localize.term(rt(t)) : t;
-};
 V = function(t) {
-  return t.emailConfigured ? t.fromAddress ? n`<p id="email-from" class="muted">${this.localize.term("esattoDevOps_notificationEmailFrom", t.fromAddress)}</p>` : p : n`<div id="email-not-set" class="warning" role="alert">${this.localize.term("esattoDevOps_notificationEmailNotSet")}</div>`;
+  return q(t) ? this.localize.term($t(t)) : t;
 };
-q = function(t) {
-  const e = a(this, s, R).call(this, t), i = $(t, e), r = this._saving.has(t.key), o = a(this, s, A).call(this, t.key), c = this._rowErrors[t.key];
-  return n`<div class="event" data-event-key=${t.key}>
-      <uui-toggle class="enabled" label=${o} .checked=${e.enabled} @change=${(u) => a(this, s, O).call(this, t, { enabled: u.target.checked })}>
+j = function(t) {
+  return l`<div class="hero" style="--accent: ${b(0)}">
+        <span class="hero-icon" aria-hidden="true"><uui-icon name="icon-message"></uui-icon></span>
+        <div class="hero-text">
+          <h2 class="hero-title">${this.localize.term("esattoDevOps_notificationsTab")}</h2>
+          <p class="hero-intro">${this.localize.term("esattoDevOps_notificationsIntro", mt)}</p>
+        </div>
+        ${t.emailConfigured && t.fromAddress ? l`<div class="hero-aside">
+              <span id="email-from" class="pill ok">${this.localize.term("esattoDevOps_notificationEmailFrom", t.fromAddress)}</span>
+            </div>` : d}
+      </div>
+      ${t.emailConfigured ? d : l`<div id="email-not-set" class="warning" role="alert">${this.localize.term("esattoDevOps_notificationEmailNotSet")}</div>`}`;
+};
+tt = function(t, e) {
+  const i = a(this, s, h).call(this, t), n = R(t, a(this, s, W).call(this, t)), o = this._saving.has(t.key), c = a(this, s, V).call(this, t.key), f = this._rowErrors[t.key];
+  return l`<div
+      class="event item"
+      data-event-key=${t.key}
+      ?data-on=${i.enabled}
+      style="--accent: ${i.enabled ? b(e) : "var(--uui-color-border-emphasis)"}">
+      <uui-toggle class="enabled" label=${c} .checked=${i.enabled} @change=${(g) => a(this, s, $).call(this, t, { enabled: g.target.checked })}>
         <span class="event-text">
-          <span class="event-name">${o}</span>
-          ${L(t.key) ? n`<span class="event-hint">${this.localize.term(nt(t.key))}</span>` : p}
+          <span class="event-name">${c}</span>
+          ${q(t.key) ? l`<span class="event-hint">${this.localize.term(gt(t.key))}</span>` : d}
         </span>
       </uui-toggle>
-      <uui-textarea
-        class="recipients"
-        rows="3"
-        label=${this.localize.term("esattoDevOps_notificationRecipientsLabel", o)}
-        placeholder=${this.localize.term("esattoDevOps_notificationRecipientsPlaceholder")}
-        .value=${e.text}
-        @input=${(u) => a(this, s, O).call(this, t, { text: u.target.value })}></uui-textarea>
-      <uui-button
-        class="save"
-        look="primary"
-        label=${this.localize.term("esattoDevOps_notificationSave")}
-        state=${r ? "waiting" : p}
-        ?disabled=${!i || r}
-        @click=${() => a(this, s, H).call(this, t)}></uui-button>
-      ${c ? n`<div class="row-error" role="alert">${c}</div>` : p}
+      ${a(this, s, et).call(this, t, c, i)}
+      <div class="event-foot">
+        ${f ? l`<div class="row-error" role="alert">${f}</div>` : d}
+        <uui-button
+          class="save"
+          look="primary"
+          label=${this.localize.term("esattoDevOps_notificationSave")}
+          state=${o ? "waiting" : d}
+          ?disabled=${!n || o}
+          @click=${() => a(this, s, Y).call(this, t)}></uui-button>
+      </div>
     </div>`;
 };
-U = function(t) {
-  return n`<uui-box headline=${this.localize.term("esattoDevOps_notificationEventsHeadline")}>
-      ${F(t.events, (e) => e.key, (e) => a(this, s, q).call(this, e))}
-    </uui-box>`;
+et = function(t, e, i) {
+  return l`<div class="recipients" role="group" aria-label=${this.localize.term("esattoDevOps_notificationRecipientsLabel", e)}>
+      ${N(
+    m(i.text),
+    (n) => n.toLowerCase(),
+    (n) => {
+      const o = Dt(n);
+      return l`<uui-tag
+            class=${o ? "recipient" : "recipient invalid"}
+            data-address=${n}
+            color=${o ? "default" : "danger"}
+            look=${o ? "secondary" : "primary"}
+            title=${o ? d : this.localize.term("esattoDevOps_notificationRecipientInvalid")}>
+            ${n}
+            <button type="button" class="remove-recipient" aria-label=${this.localize.term("esattoDevOps_notificationRemoveRecipient", n)} @click=${() => a(this, s, K).call(this, t, n)}>×</button>
+          </uui-tag>`;
+    }
+  )}
+      <uui-input
+        class="recipient-input"
+        label=${this.localize.term("esattoDevOps_notificationRecipientsLabel", e)}
+        placeholder=${this.localize.term("esattoDevOps_notificationRecipientsPlaceholder")}
+        autocomplete="off"
+        .value=${this._typed[t.key] ?? ""}
+        @input=${(n) => a(this, s, X).call(this, t, n)}
+        @keydown=${(n) => a(this, s, Q).call(this, t, n)}
+        @paste=${(n) => a(this, s, J).call(this, t, n)}
+        @blur=${() => a(this, s, C).call(this, t)}></uui-input>
+    </div>`;
 };
-B = function() {
-  return n`<uui-box headline=${this.localize.term("esattoDevOps_notificationTestHeadline")}>
-      <p class="muted">${this.localize.term("esattoDevOps_notificationTestDescription")}</p>
+it = function(t) {
+  const e = t.events.filter((i) => a(this, s, h).call(this, i).enabled).length;
+  return l`<section class="panel" style="--accent: ${b(0)}">
+      ${P(this.localize.term("esattoDevOps_notificationEventsHeadline"), e, this.localize.term("esattoDevOps_notificationEventsOnCount", e))}
+      <div class="grid events">${N(t.events, (i) => i.key, (i, n) => a(this, s, tt).call(this, i, n))}</div>
+    </section>`;
+};
+st = function() {
+  return l`<section class="panel" style="--accent: ${b(1)}">
+      ${P(this.localize.term("esattoDevOps_notificationTestHeadline"))}
+      <p class="muted test-description">${this.localize.term("esattoDevOps_notificationTestDescription")}</p>
       <div class="row test-row">
         <uui-input
           id="test-address"
@@ -224,262 +321,178 @@ B = function() {
     this._testAddress = t.target.value, this._testResult = void 0;
   }}
           @keydown=${(t) => {
-    t.key === "Enter" && a(this, s, E).call(this);
+    t.key === "Enter" && a(this, s, L).call(this);
   }}></uui-input>
         <uui-button
           id="send-test"
           look="primary"
           label=${this.localize.term("esattoDevOps_notificationTestSend")}
-          state=${this._testSending ? "waiting" : p}
+          state=${this._testSending ? "waiting" : d}
           ?disabled=${this._testSending || this._testAddress.trim() === ""}
-          @click=${() => a(this, s, E).call(this)}></uui-button>
-        ${this._testResult ? n`<span id="test-result" class=${this._testResult.ok ? "result ok" : "result bad"} role="status">${this._testResult.text}</span>` : p}
+          @click=${() => a(this, s, L).call(this)}></uui-button>
+        ${this._testResult ? l`<span id="test-result" class=${this._testResult.ok ? "result ok" : "result bad"} role="status">${this._testResult.text}</span>` : d}
       </div>
-    </uui-box>`;
+    </section>`;
 };
-G = function(t) {
-  const e = ct(t.state);
-  return n`<uui-table-row data-mail-id=${t.id} data-state=${t.state}>
-      <uui-table-cell class="time">${new Date(t.createdUtc).toLocaleString()}</uui-table-cell>
-      <uui-table-cell>${a(this, s, A).call(this, t.eventKey)}</uui-table-cell>
-      <uui-table-cell class="card-cell"><span class="card-id">#${t.ticketId}</span> ${t.ticketTitle}</uui-table-cell>
-      <uui-table-cell class="to">${t.recipient}</uui-table-cell>
-      <uui-table-cell>
-        <uui-tag color=${e} look=${e === "default" ? "secondary" : "primary"} size="s" title=${t.error ?? p}>
-          ${this.localize.term(lt(t.state))}
-        </uui-tag>
-        ${t.state === "Failed" && t.error ? n`<div class="error-text">${t.error}</div>` : p}
-      </uui-table-cell>
-      <uui-table-cell class="row-actions">
-        ${ut(t) ? n`<uui-button
+at = function(t) {
+  const e = kt(t.state);
+  return l`<div class="log-item item" role="listitem" data-mail-id=${t.id} data-state=${t.state} style="--accent: ${_t(e)}">
+      <div class="log-main">
+        <div class="log-title"><span class="card-id">#${t.ticketId}</span> ${t.ticketTitle}</div>
+        <div class="log-meta">${a(this, s, V).call(this, t.eventKey)} · <span class="to">${t.recipient}</span></div>
+        ${t.state === "Failed" && t.error ? l`<div class="error-text">${t.error}</div>` : d}
+      </div>
+      <div class="log-side">
+        <span class=${e === null ? "chip plain" : "chip"} style=${e === null ? d : `--h: ${e}`} title=${t.error ?? d}>
+          ${this.localize.term(wt(t.state))}
+        </span>
+        <span class="time">${new Date(t.createdUtc).toLocaleString()}</span>
+        ${bt(t) ? l`<uui-button
               class="retry"
               look="secondary"
               compact
               label=${this.localize.term("esattoDevOps_notificationRetry")}
               ?disabled=${this._retrying.has(t.id)}
-              @click=${() => a(this, s, K).call(this, t)}></uui-button>` : p}
-      </uui-table-cell>
-    </uui-table-row>`;
+              @click=${() => a(this, s, Z).call(this, t)}></uui-button>` : d}
+      </div>
+    </div>`;
 };
-X = function(t) {
-  return n`<uui-box headline=${this.localize.term("esattoDevOps_notificationMailsHeadline")}>
-      ${t.mails.length === 0 ? n`<p id="no-mails" class="muted">${this.localize.term("esattoDevOps_notificationNoMails")}</p>` : n`<div class="table-scroll">
-            <uui-table aria-label=${this.localize.term("esattoDevOps_notificationMailsHeadline")}>
-              <uui-table-head>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_notificationColumnWhen")}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_notificationColumnEvent")}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_notificationColumnCard")}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_notificationColumnTo")}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_notificationColumnState")}</uui-table-head-cell>
-                <uui-table-head-cell></uui-table-head-cell>
-              </uui-table-head>
-              ${F(t.mails, (e) => e.id, (e) => a(this, s, G).call(this, e))}
-            </uui-table>
-          </div>`}
-    </uui-box>`;
+nt = function(t) {
+  const e = this.localize.term("esattoDevOps_notificationMailsHeadline");
+  return l`<section class="panel" style="--accent: ${b(2)}">
+      ${P(e, t.mails.length)}
+      ${t.mails.length === 0 ? l`<p id="no-mails" class="muted">${this.localize.term("esattoDevOps_notificationNoMails")}</p>` : l`<div class="log" role="list" aria-label=${e}>${N(t.mails, (i) => i.id, (i) => a(this, s, at).call(this, i))}</div>`}
+    </section>`;
 };
-l.styles = j`
-    :host {
-      display: flex;
-      flex-direction: column;
-      box-sizing: border-box;
-      height: 100%;
-      overflow: auto;
-      padding: var(--uui-size-layout-1);
-      gap: var(--uui-size-space-5);
-      background: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--uui-color-selected) 7%, var(--uui-color-background)) 0,
-        var(--uui-color-background) 320px
-      );
-    }
-
-    .intro {
-      margin: 0;
-      max-width: 70ch;
-      color: var(--uui-color-text-alt);
-    }
-
-    .state {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--uui-size-space-4);
-      padding: var(--uui-size-layout-2);
-    }
-
-    .muted {
-      margin: 0;
-      color: var(--uui-color-text-alt);
-    }
-
-    uui-box .muted {
-      margin-bottom: var(--uui-size-space-3);
-    }
-
-    .warning {
-      padding: var(--uui-size-space-3) var(--uui-size-space-4);
-      border-radius: var(--uui-border-radius);
-      border: 1px solid color-mix(in srgb, var(--uui-color-warning) 55%, transparent);
-      background: color-mix(in srgb, var(--uui-color-warning) 16%, var(--uui-color-surface));
-      color: var(--uui-color-text);
-      max-width: 90ch;
-    }
-
-    .row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--uui-size-space-3);
-    }
-
-    /* one event: the switch with its name and hint, the addresses, Save; a refusal goes under the addresses */
-    .event {
-      display: grid;
-      grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.6fr) auto;
-      gap: var(--uui-size-space-2) var(--uui-size-space-4);
-      align-items: start;
-      padding: var(--uui-size-space-4) 0;
-      border-top: 1px solid var(--uui-color-border);
-    }
-
-    .event:first-child {
-      border-top: none;
-      padding-top: 0;
-    }
-
-    .event:last-child {
-      padding-bottom: 0;
-    }
-
-    .event-text {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .event-name {
-      font-weight: 600;
-    }
-
-    .event-hint {
-      color: var(--uui-color-text-alt);
-      font-size: var(--uui-type-small-size);
-    }
-
-    .recipients {
-      width: 100%;
-    }
-
-    .row-error {
-      grid-column: 2 / -1;
-      color: var(--uui-color-danger-standalone);
-      font-size: var(--uui-type-small-size);
-      overflow-wrap: anywhere;
-    }
-
-    @media (max-width: 900px) {
-      .event {
-        grid-template-columns: minmax(0, 1fr);
-        justify-items: start;
+r.styles = [
+  ft,
+  ot`
+      /* one event: a card with the switch and its name, the addresses, and Save at the bottom (a refusal beside it) */
+      .events {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
       }
 
+      .event {
+        display: flex;
+        flex-direction: column;
+        gap: var(--uui-size-space-3);
+      }
+
+      .event-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .event-name {
+        font-weight: 600;
+      }
+
+      .event:not([data-on]) .event-name {
+        color: var(--uui-color-text-alt);
+      }
+
+      .event-hint {
+        color: var(--uui-color-text-alt);
+        font-size: var(--uui-type-small-size);
+      }
+
+      /* the tags of the addresses and the box for the next one, wrapping like the tags of a card */
       .recipients {
-        justify-self: stretch;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--uui-size-space-2);
+        align-items: center;
+        width: 100%;
+        min-width: 0;
+      }
+
+      .recipient {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+
+      .recipient-input {
+        flex: 1;
+        min-width: 160px;
+      }
+
+      .remove-recipient {
+        margin-left: var(--uui-size-space-2);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      .event-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: var(--uui-size-space-3);
+        margin-top: auto; /* the cards of a row are as tall as the tallest, and Save stays at the bottom of each */
       }
 
       .row-error {
-        grid-column: 1;
+        flex: 1 1 180px;
+        color: var(--uui-color-danger-standalone);
+        font-size: var(--uui-type-small-size);
+        overflow-wrap: anywhere;
       }
-    }
 
-    #test-address {
-      width: 340px;
-      max-width: 100%;
-    }
+      .test-description {
+        margin-bottom: var(--uui-size-space-3);
+      }
 
-    .result {
-      padding: var(--uui-size-space-2) var(--uui-size-space-3);
-      border-radius: var(--uui-border-radius);
-      border: 1px solid transparent;
-      overflow-wrap: anywhere;
-      color: var(--uui-color-text);
-    }
+      #test-address {
+        width: 340px;
+        max-width: 100%;
+      }
 
-    .result.ok {
-      background: color-mix(in srgb, var(--uui-color-positive) 14%, var(--uui-color-surface));
-      border-color: color-mix(in srgb, var(--uui-color-positive) 40%, transparent);
-    }
-
-    .result.bad {
-      background: color-mix(in srgb, var(--uui-color-danger) 14%, var(--uui-color-surface));
-      border-color: color-mix(in srgb, var(--uui-color-danger) 40%, transparent);
-    }
-
-    .table-scroll {
-      overflow-x: auto;
-    }
-
-    uui-table-cell {
-      vertical-align: top;
-      overflow-wrap: anywhere;
-    }
-
-    .card-id {
-      color: var(--uui-color-text-alt);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .time,
-    .to {
-      white-space: nowrap;
-      overflow-wrap: normal; /* an address is never broken in the middle; a long one scrolls with the table */
-    }
-
-    .error-text {
-      margin-top: var(--uui-size-space-2);
-      color: var(--uui-color-danger-standalone);
-      font-size: var(--uui-type-small-size);
-    }
-
-    .row-actions {
-      white-space: nowrap;
-      text-align: right;
-    }
-  `;
-d([
-  v()
-], l.prototype, "_overview", 2);
-d([
-  v()
-], l.prototype, "_loadFailed", 2);
-d([
-  v()
-], l.prototype, "_drafts", 2);
-d([
-  v()
-], l.prototype, "_rowErrors", 2);
-d([
-  v()
-], l.prototype, "_saving", 2);
-d([
-  v()
-], l.prototype, "_testAddress", 2);
-d([
-  v()
-], l.prototype, "_testSending", 2);
-d([
-  v()
-], l.prototype, "_testResult", 2);
-d([
-  v()
-], l.prototype, "_retrying", 2);
-l = d([
-  J("esatto-devops-notifications-view")
-], l);
-const yt = l;
+      .to {
+        overflow-wrap: anywhere;
+      }
+    `
+];
+p([
+  u()
+], r.prototype, "_overview", 2);
+p([
+  u()
+], r.prototype, "_loadFailed", 2);
+p([
+  u()
+], r.prototype, "_drafts", 2);
+p([
+  u()
+], r.prototype, "_typed", 2);
+p([
+  u()
+], r.prototype, "_rowErrors", 2);
+p([
+  u()
+], r.prototype, "_saving", 2);
+p([
+  u()
+], r.prototype, "_testAddress", 2);
+p([
+  u()
+], r.prototype, "_testSending", 2);
+p([
+  u()
+], r.prototype, "_testResult", 2);
+p([
+  u()
+], r.prototype, "_retrying", 2);
+r = p([
+  lt("esatto-devops-notifications-view")
+], r);
+const It = r;
 export {
-  l as EsattoDevOpsNotificationsViewElement,
-  yt as default
+  r as EsattoDevOpsNotificationsViewElement,
+  It as default
 };
 //# sourceMappingURL=devops-notifications-view.js.map

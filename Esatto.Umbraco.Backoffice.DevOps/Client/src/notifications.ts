@@ -33,17 +33,20 @@ export const isKnownEvent = (key: string): boolean => (NOTIFICATION_EVENTS as re
 export const stateTextKey = (state: string): string =>
   `esattoDevOps_notificationState_${(NOTIFICATION_STATES as readonly string[]).includes(state) ? state : 'unknown'}`;
 
-/** The `uui-tag` colour of a state: green when sent, red when failed, amber while it is being sent, plain while it waits. */
-export const stateTagColor = (state: string): 'positive' | 'danger' | 'warning' | 'default' => {
+/**
+ * The hue (degrees) of a state's label and of the edge of its row, in the same colours as the TicTac tab's states: green when sent, red
+ * when failed, amber while it is being sent. An email that waits has none: it is shown plain.
+ */
+export const mailStateHue = (state: string): number | null => {
   switch (state) {
     case 'Sent':
-      return 'positive';
+      return 150;
     case 'Failed':
-      return 'danger';
+      return 2;
     case 'Sending':
-      return 'warning';
+      return 38;
     default:
-      return 'default';
+      return null;
   }
 };
 
@@ -84,8 +87,30 @@ export function parseRecipients(text: string): string[] {
   return list;
 }
 
-/** A list of addresses as the text box shows it: one per line. */
+/** A list of addresses as a draft keeps it: one per line. */
 export const formatRecipients = (list: readonly string[]): string => list.join('\n');
+
+/**
+ * The draft's addresses with what was typed or pasted into the tag box added after them. Commas, semicolons, new lines and spaces all
+ * separate (an address holds none of them), so a pasted list becomes one tag each and the comma that ends a typed address is not part of
+ * it. An address that is already there is not added again, whatever its case. Returns the draft's text; the draft's own is not changed.
+ */
+export function addRecipients(text: string, typed: string): string {
+  return formatRecipients(parseRecipients(`${text}\n${typed.replace(/\s+/g, '\n')}`));
+}
+
+/** The draft's addresses without one of them (matched whatever the case); the rest keep their order. */
+export function removeRecipient(text: string, address: string): string {
+  const folded = address.toLowerCase();
+  return formatRecipients(parseRecipients(text).filter((existing) => existing.toLowerCase() !== folded));
+}
+
+/**
+ * True when a tag looks like an address: one at sign with something on both sides, and none of the characters the server refuses
+ * (space, angle brackets, quotes, comma, semicolon). Only a hint, to show a tag red as it is added: the server's rule is the rule, and it
+ * names the address it refuses.
+ */
+export const looksLikeAddress = (address: string): boolean => /^[^\s@<>",;]+@[^\s@<>",;]+$/.test(address);
 
 /**
  * True when saving the row would change something: the switch differs, or the typed addresses (parsed, so spacing, separators and

@@ -5,14 +5,17 @@ import {
   MAX_RECIPIENTS,
   NOTIFICATION_EVENTS,
   NOTIFICATION_STATES,
+  addRecipients,
   canRetryMail,
   eventHintKey,
   eventTextKey,
   formatRecipients,
   isEventDirty,
+  looksLikeAddress,
   parseRecipients,
   reconcileDrafts,
-  stateTagColor,
+  removeRecipient,
+  mailStateHue,
   stateTextKey,
 } from '../src/notifications';
 
@@ -80,12 +83,12 @@ describe('the states of an email', () => {
     expect(textOf(stateTextKey('Whatever'))).toBeTruthy();
   });
 
-  it('get a tag colour: green for sent, red for failed, amber while it is being sent, plain while it waits', () => {
-    expect(stateTagColor('Sent')).toBe('positive');
-    expect(stateTagColor('Failed')).toBe('danger');
-    expect(stateTagColor('Sending')).toBe('warning');
-    expect(stateTagColor('Pending')).toBe('default');
-    expect(stateTagColor('Whatever')).toBe('default');
+  it('get a hue for their label and the edge of their row: green when sent, red when failed, amber while it is being sent, none while it waits', () => {
+    expect(mailStateHue('Sent')).toBe(150);
+    expect(mailStateHue('Failed')).toBe(2);
+    expect(mailStateHue('Sending')).toBe(38);
+    expect(mailStateHue('Pending')).toBeNull();
+    expect(mailStateHue('Whatever')).toBeNull();
   });
 
   it('can be tried again only when failed', () => {
@@ -136,6 +139,62 @@ describe('formatRecipients', () => {
   it('is undone by parseRecipients', () => {
     const list = ['a@x.com', 'b@x.com', 'c@x.com'];
     expect(parseRecipients(formatRecipients(list))).toEqual(list);
+  });
+});
+
+describe('addRecipients: what typing or pasting into the tag box adds', () => {
+  it('adds one address after the ones there', () => {
+    expect(addRecipients('a@x.com', 'b@x.com')).toBe('a@x.com\nb@x.com');
+    expect(addRecipients('', 'a@x.com')).toBe('a@x.com');
+  });
+
+  it('adds every address of a pasted list: commas, semicolons, new lines and spaces all separate', () => {
+    expect(addRecipients('a@x.com', 'b@x.com, c@x.com;d@x.com\ne@x.com f@x.com')).toBe('a@x.com\nb@x.com\nc@x.com\nd@x.com\ne@x.com\nf@x.com');
+  });
+
+  it('ignores a separator left at the end or the start of what was typed (the comma that ended the address)', () => {
+    expect(addRecipients('a@x.com', 'b@x.com,')).toBe('a@x.com\nb@x.com');
+    expect(addRecipients('a@x.com', ' ,; b@x.com ')).toBe('a@x.com\nb@x.com');
+  });
+
+  it('does not add an address that is already there, whatever its case', () => {
+    expect(addRecipients('Anna@x.com', 'anna@X.COM')).toBe('Anna@x.com');
+    expect(addRecipients('a@x.com', 'b@x.com, B@x.com')).toBe('a@x.com\nb@x.com');
+  });
+
+  it('changes nothing when nothing real was typed', () => {
+    expect(addRecipients('a@x.com', '')).toBe('a@x.com');
+    expect(addRecipients('a@x.com', '  , ; \n')).toBe('a@x.com');
+  });
+
+  it('keeps what does not look like an address (it shows up red in the box and the server says why)', () => {
+    expect(addRecipients('', 'not-an-address')).toBe('not-an-address');
+  });
+});
+
+describe('removeRecipient', () => {
+  it('takes one address out and keeps the order of the rest', () => {
+    expect(removeRecipient('a@x.com\nb@x.com\nc@x.com', 'b@x.com')).toBe('a@x.com\nc@x.com');
+  });
+
+  it('matches whatever the case, and takes out the last one to an empty text', () => {
+    expect(removeRecipient('Anna@x.com', 'anna@X.com')).toBe('');
+  });
+
+  it('leaves the list as it is for an address that is not in it', () => {
+    expect(removeRecipient('a@x.com\nb@x.com', 'c@x.com')).toBe('a@x.com\nb@x.com');
+  });
+});
+
+describe('looksLikeAddress: a hint for the box, not the rule (the server decides)', () => {
+  it('is true for ordinary addresses', () => {
+    for (const address of ['a@x.com', 'anna.svensson@example.se', 'anna+devops@sub.example.com', 'a@b']) expect(looksLikeAddress(address), address).toBe(true);
+  });
+
+  it('is false for what cannot be one: no at sign, nothing before or after it, two of them, a space, a bracket or a quote', () => {
+    for (const address of ['not-an-address', 'a@', '@x.com', 'a@@x.com', 'a@b@c.com', 'a b@x.com', 'Anna <a@x.com>', '"a"@x.com', '']) {
+      expect(looksLikeAddress(address), address).toBe(false);
+    }
   });
 });
 

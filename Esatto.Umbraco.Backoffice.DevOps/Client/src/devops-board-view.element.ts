@@ -308,6 +308,7 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
 
     .toolbar {
       display: flex;
+      flex-wrap: wrap; /* a narrow window: the search keeps its width and the buttons go to the next line */
       align-items: center;
       gap: var(--uui-size-space-3);
       padding: var(--uui-size-space-3) var(--uui-size-space-4);
@@ -320,7 +321,7 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
     }
 
     #search {
-      flex: 1;
+      flex: 1 1 220px;
       max-width: 420px;
     }
 
@@ -336,7 +337,8 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
     .columns {
       display: grid;
       grid-auto-flow: column;
-      grid-auto-columns: minmax(280px, 1fr);
+      /* five columns fit from about 1350 px of window; with less (or more columns) the board scrolls sideways, with each column still readable */
+      grid-auto-columns: minmax(240px, 1fr);
       gap: var(--uui-size-space-5);
       align-items: stretch; /* every column is as tall as the tallest, so a card can be dropped anywhere in it */
       flex: 1;
@@ -350,6 +352,18 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
       align-items: center;
       gap: var(--uui-size-space-3);
       padding: var(--uui-size-layout-2);
+    }
+
+    /* a narrower window: the same board with less air around it, so more of it is on the screen */
+    @media (max-width: 1100px) {
+      :host {
+        padding: var(--uui-size-space-5);
+        gap: var(--uui-size-space-4);
+      }
+
+      .columns {
+        gap: var(--uui-size-space-4);
+      }
     }
   `;
 }

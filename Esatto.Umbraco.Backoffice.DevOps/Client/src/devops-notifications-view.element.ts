@@ -1,10 +1,11 @@
 // DevOps section → "Notifications" view. Registered as a sectionView in public/umbraco-package.json.
 //
-// Which card events send an email, and to whom: one row per event with a switch, the addresses and its own Save button. Below that, a
+// Which card events send an email, and to whom: one row per event with a switch, the addresses (one tag each, typed into a box after the
+// tags, as the tags of a card are) and its own Save button. Below that, a
 // button that sends one test email at once, and the log of the latest emails (with a Retry for a failed one).
 //
 // Two kinds of state are kept apart on purpose. `_overview` is what the server last said (the rows, the log, whether email is set up).
-// `_drafts` is what the user has typed in a row and not saved. A refresh, every 15 seconds while the tab is visible, replaces the
+// `_drafts` is what the user has changed in a row and not saved; `_typed` is what is in a row's entry box and is not yet a tag. A refresh, every 15 seconds while the tab is visible, replaces the
 // overview and leaves a row with a real change in it as it is, so it never overwrites what is being typed (reconcileDrafts in
 // notifications.ts says exactly when a draft follows the server instead). Refreshes are quiet: a failed one says nothing, the next
 // one tries again.
@@ -14,21 +15,26 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { getNotifications, retryNotificationMail, saveNotificationEvent, sendTestMail } from './api.js';
 import type { NotificationEvent, NotificationMail, NotificationsOverview } from './api.js';
 import { AutoRefresh } from './auto-refresh.js';
+import { accentFor } from './board-style.js';
 import { describeError, notify } from './notify.js';
 import {
   MAX_RECIPIENTS,
+  addRecipients,
   canRetryMail,
   eventHintKey,
   eventTextKey,
   formatRecipients,
   isEventDirty,
   isKnownEvent,
+  looksLikeAddress,
+  mailStateHue,
   parseRecipients,
   reconcileDrafts,
-  stateTagColor,
+  removeRecipient,
   stateTextKey,
 } from './notifications.js';
 import type { EventDraft, EventDrafts } from './notifications.js';
+import { hueAccent, panelHeader, sectionStyles } from './section-style.js';
 
 @customElement('esatto-devops-notifications-view')
 export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
@@ -38,6 +44,8 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
 
   /** The rows being edited, by event key; a row with no entry shows what the server says. */
   @state() private _drafts: EventDrafts = {};
+  /** What is in a row's entry box and is not yet a tag, by event key. It becomes a tag on Enter, a separator, leaving the box or Save. */
+  @state() private _typed: Record<string, string> = {};
   /** Why a row's last save was refused, by event key. Gone when the row is edited again or saved. */
   @state() private _rowErrors: Record<string, string> = {};
   @state() private _saving: ReadonlySet<string> = new Set();
@@ -113,6 +121,74 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
     return this._drafts[event.key] ?? { enabled: event.enabled, text: formatRecipients(event.recipients) };
   }
 
+  /** The row as it would be saved now: what is shown, with what is in the entry box added as tags. */
+  #withTyped(event: NotificationEvent): EventDraft {
+    const shown = this.#shown(event);
+    const typed = this._typed[event.key] ?? '';
+    return typed === '' ? shown : { ...shown, text: addRecipients(shown.text, typed) };
+  }
+
+  #setTyped(key: string, value: string) {
+    if ((this._typed[key] ?? '') === value) return;
+    const typed = { ...this._typed };
+    if (value === '') delete typed[key];
+    else typed[key] = value;
+    this._typed = typed;
+  }
+
+  /** What is in the entry box becomes tags (nothing happens when it is empty). */
+  #commitTyped(event: NotificationEvent) {
+    const typed = this._typed[event.key] ?? '';
+    if (typed === '') return;
+    const merged = this.#withTyped(event);
+    if (merged.text !== this.#shown(event).text) this.#edit(event, { text: merged.text });
+    this.#setTyped(event.key, '');
+  }
+
+  #removeRecipient(event: NotificationEvent, address: string) {
+    this.#edit(event, { text: removeRecipient(this.#shown(event).text, address) });
+  }
+
+  #onRecipientInput(event: NotificationEvent, e: Event) {
+    const box = e.target as HTMLInputElement;
+    // a comma, semicolon or space ends an address, and a pasted list holds several: they become tags at once and the box is emptied.
+    // The box is emptied by hand too: when it was empty already (a paste), the bound value does not change and the browser would keep the text.
+    if (/[\s,;]/.test(box.value)) {
+      const text = addRecipients(this.#shown(event).text, box.value);
+      if (text !== this.#shown(event).text) this.#edit(event, { text });
+      box.value = '';
+      this.#setTyped(event.key, '');
+    } else {
+      this.#setTyped(event.key, box.value);
+    }
+  }
+
+  /**
+   * A list pasted into the box (a column of addresses from a mail or a sheet) becomes one tag each. A single-line box would flatten the
+   * line breaks of the pasted text, which would join two addresses into one, so the pasted text is read before the box sees it.
+   */
+  #onRecipientPaste(event: NotificationEvent, e: ClipboardEvent) {
+    const pasted = e.clipboardData?.getData('text') ?? '';
+    if (!/[\s,;]/.test(pasted.trim())) return; // one address: the box takes it as typed
+    e.preventDefault();
+    const box = e.target as HTMLInputElement;
+    const text = addRecipients(addRecipients(this.#shown(event).text, box.value), pasted);
+    if (text !== this.#shown(event).text) this.#edit(event, { text });
+    box.value = '';
+    this.#setTyped(event.key, '');
+  }
+
+  #onRecipientKey(event: NotificationEvent, e: KeyboardEvent) {
+    const box = e.target as HTMLInputElement;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      this.#commitTyped(event);
+    } else if (e.key === 'Backspace' && box.value === '') {
+      const list = parseRecipients(this.#shown(event).text);
+      if (list.length > 0) this.#removeRecipient(event, list[list.length - 1]); // Backspace in an empty box takes the last tag away
+    }
+  }
+
   #edit(event: NotificationEvent, change: Partial<EventDraft>) {
     this._drafts = { ...this._drafts, [event.key]: { ...this.#shown(event), ...change } };
     this.#setRowError(event.key, undefined);
@@ -135,8 +211,10 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
 
   /** Saves one row. On success the answer is the new truth and the row's draft goes; on a refusal the draft stays, with the server's reason under the row. */
   async #save(event: NotificationEvent) {
+    if (this._saving.has(event.key)) return;
+    this.#commitTyped(event); // an address typed and not yet entered is part of what is saved
     const draft = this._drafts[event.key];
-    if (!draft || this._saving.has(event.key) || !isEventDirty(event, draft)) return;
+    if (!draft || !isEventDirty(event, draft)) return;
 
     this.#setSaving(event.key, true);
     this.#setRowError(event.key, undefined);
@@ -200,56 +278,103 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
     return isKnownEvent(key) ? this.localize.term(eventTextKey(key)) : key;
   }
 
-  #renderBanner(overview: NotificationsOverview) {
-    if (!overview.emailConfigured) {
-      return html`<div id="email-not-set" class="warning" role="alert">${this.localize.term('esattoDevOps_notificationEmailNotSet')}</div>`;
-    }
-    return overview.fromAddress
-      ? html`<p id="email-from" class="muted">${this.localize.term('esattoDevOps_notificationEmailFrom', overview.fromAddress)}</p>`
-      : nothing;
+  /** The band at the top, as the Board's toolbar: what this tab is, and the mail setup (the sender, or the warning that there is none). */
+  #renderHero(overview: NotificationsOverview) {
+    return html`<div class="hero" style="--accent: ${accentFor(0)}">
+        <span class="hero-icon" aria-hidden="true"><uui-icon name="icon-message"></uui-icon></span>
+        <div class="hero-text">
+          <h2 class="hero-title">${this.localize.term('esattoDevOps_notificationsTab')}</h2>
+          <p class="hero-intro">${this.localize.term('esattoDevOps_notificationsIntro', MAX_RECIPIENTS)}</p>
+        </div>
+        ${overview.emailConfigured && overview.fromAddress
+          ? html`<div class="hero-aside">
+              <span id="email-from" class="pill ok">${this.localize.term('esattoDevOps_notificationEmailFrom', overview.fromAddress)}</span>
+            </div>`
+          : nothing}
+      </div>
+      ${overview.emailConfigured
+        ? nothing
+        : html`<div id="email-not-set" class="warning" role="alert">${this.localize.term('esattoDevOps_notificationEmailNotSet')}</div>`}`;
   }
 
-  #renderEvent(event: NotificationEvent) {
+  /** One event as a card of the board: its colour on the left while it is on (grey while it is off), the switch, the addresses, Save. */
+  #renderEvent(event: NotificationEvent, index: number) {
     const shown = this.#shown(event);
-    const dirty = isEventDirty(event, shown);
+    const dirty = isEventDirty(event, this.#withTyped(event));
     const saving = this._saving.has(event.key);
     const name = this.#eventName(event.key);
     const error = this._rowErrors[event.key];
 
-    return html`<div class="event" data-event-key=${event.key}>
+    return html`<div
+      class="event item"
+      data-event-key=${event.key}
+      ?data-on=${shown.enabled}
+      style="--accent: ${shown.enabled ? accentFor(index) : 'var(--uui-color-border-emphasis)'}">
       <uui-toggle class="enabled" label=${name} .checked=${shown.enabled} @change=${(e: Event) => this.#edit(event, { enabled: (e.target as HTMLInputElement).checked })}>
         <span class="event-text">
           <span class="event-name">${name}</span>
           ${isKnownEvent(event.key) ? html`<span class="event-hint">${this.localize.term(eventHintKey(event.key))}</span>` : nothing}
         </span>
       </uui-toggle>
-      <uui-textarea
-        class="recipients"
-        rows="3"
+      ${this.#renderRecipients(event, name, shown)}
+      <div class="event-foot">
+        ${error ? html`<div class="row-error" role="alert">${error}</div>` : nothing}
+        <uui-button
+          class="save"
+          look="primary"
+          label=${this.localize.term('esattoDevOps_notificationSave')}
+          state=${saving ? 'waiting' : nothing}
+          ?disabled=${!dirty || saving}
+          @click=${() => this.#save(event)}></uui-button>
+      </div>
+    </div>`;
+  }
+
+  /** The addresses as tags with a cross each, and the box the next one is typed into (as the tags of a card). */
+  #renderRecipients(event: NotificationEvent, name: string, shown: EventDraft) {
+    return html`<div class="recipients" role="group" aria-label=${this.localize.term('esattoDevOps_notificationRecipientsLabel', name)}>
+      ${repeat(
+        parseRecipients(shown.text),
+        (address) => address.toLowerCase(),
+        (address) => {
+          const fine = looksLikeAddress(address);
+          return html`<uui-tag
+            class=${fine ? 'recipient' : 'recipient invalid'}
+            data-address=${address}
+            color=${fine ? 'default' : 'danger'}
+            look=${fine ? 'secondary' : 'primary'}
+            title=${fine ? nothing : this.localize.term('esattoDevOps_notificationRecipientInvalid')}>
+            ${address}
+            <button type="button" class="remove-recipient" aria-label=${this.localize.term('esattoDevOps_notificationRemoveRecipient', address)} @click=${() => this.#removeRecipient(event, address)}>×</button>
+          </uui-tag>`;
+        },
+      )}
+      <uui-input
+        class="recipient-input"
         label=${this.localize.term('esattoDevOps_notificationRecipientsLabel', name)}
         placeholder=${this.localize.term('esattoDevOps_notificationRecipientsPlaceholder')}
-        .value=${shown.text}
-        @input=${(e: Event) => this.#edit(event, { text: (e.target as HTMLTextAreaElement).value })}></uui-textarea>
-      <uui-button
-        class="save"
-        look="primary"
-        label=${this.localize.term('esattoDevOps_notificationSave')}
-        state=${saving ? 'waiting' : nothing}
-        ?disabled=${!dirty || saving}
-        @click=${() => this.#save(event)}></uui-button>
-      ${error ? html`<div class="row-error" role="alert">${error}</div>` : nothing}
+        autocomplete="off"
+        .value=${this._typed[event.key] ?? ''}
+        @input=${(e: Event) => this.#onRecipientInput(event, e)}
+        @keydown=${(e: KeyboardEvent) => this.#onRecipientKey(event, e)}
+        @paste=${(e: ClipboardEvent) => this.#onRecipientPaste(event, e)}
+        @blur=${() => this.#commitTyped(event)}></uui-input>
     </div>`;
   }
 
   #renderEvents(overview: NotificationsOverview) {
-    return html`<uui-box headline=${this.localize.term('esattoDevOps_notificationEventsHeadline')}>
-      ${repeat(overview.events, (event) => event.key, (event) => this.#renderEvent(event))}
-    </uui-box>`;
+    const on = overview.events.filter((event) => this.#shown(event).enabled).length;
+
+    return html`<section class="panel" style="--accent: ${accentFor(0)}">
+      ${panelHeader(this.localize.term('esattoDevOps_notificationEventsHeadline'), on, this.localize.term('esattoDevOps_notificationEventsOnCount', on))}
+      <div class="grid events">${repeat(overview.events, (event) => event.key, (event, index) => this.#renderEvent(event, index))}</div>
+    </section>`;
   }
 
   #renderTest() {
-    return html`<uui-box headline=${this.localize.term('esattoDevOps_notificationTestHeadline')}>
-      <p class="muted">${this.localize.term('esattoDevOps_notificationTestDescription')}</p>
+    return html`<section class="panel" style="--accent: ${accentFor(1)}">
+      ${panelHeader(this.localize.term('esattoDevOps_notificationTestHeadline'))}
+      <p class="muted test-description">${this.localize.term('esattoDevOps_notificationTestDescription')}</p>
       <div class="row test-row">
         <uui-input
           id="test-address"
@@ -276,24 +401,24 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
           ? html`<span id="test-result" class=${this._testResult.ok ? 'result ok' : 'result bad'} role="status">${this._testResult.text}</span>`
           : nothing}
       </div>
-    </uui-box>`;
+    </section>`;
   }
 
+  /** One email as a card: the colour of its state on the left, the card and the address, the state and the time on the right. */
   #renderMail(mail: NotificationMail) {
-    const color = stateTagColor(mail.state);
+    const hue = mailStateHue(mail.state);
 
-    return html`<uui-table-row data-mail-id=${mail.id} data-state=${mail.state}>
-      <uui-table-cell class="time">${new Date(mail.createdUtc).toLocaleString()}</uui-table-cell>
-      <uui-table-cell>${this.#eventName(mail.eventKey)}</uui-table-cell>
-      <uui-table-cell class="card-cell"><span class="card-id">#${mail.ticketId}</span> ${mail.ticketTitle}</uui-table-cell>
-      <uui-table-cell class="to">${mail.recipient}</uui-table-cell>
-      <uui-table-cell>
-        <uui-tag color=${color} look=${color === 'default' ? 'secondary' : 'primary'} size="s" title=${mail.error ?? nothing}>
-          ${this.localize.term(stateTextKey(mail.state))}
-        </uui-tag>
+    return html`<div class="log-item item" role="listitem" data-mail-id=${mail.id} data-state=${mail.state} style="--accent: ${hueAccent(hue)}">
+      <div class="log-main">
+        <div class="log-title"><span class="card-id">#${mail.ticketId}</span> ${mail.ticketTitle}</div>
+        <div class="log-meta">${this.#eventName(mail.eventKey)} · <span class="to">${mail.recipient}</span></div>
         ${mail.state === 'Failed' && mail.error ? html`<div class="error-text">${mail.error}</div>` : nothing}
-      </uui-table-cell>
-      <uui-table-cell class="row-actions">
+      </div>
+      <div class="log-side">
+        <span class=${hue === null ? 'chip plain' : 'chip'} style=${hue === null ? nothing : `--h: ${hue}`} title=${mail.error ?? nothing}>
+          ${this.localize.term(stateTextKey(mail.state))}
+        </span>
+        <span class="time">${new Date(mail.createdUtc).toLocaleString()}</span>
         ${canRetryMail(mail)
           ? html`<uui-button
               class="retry"
@@ -303,28 +428,19 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
               ?disabled=${this._retrying.has(mail.id)}
               @click=${() => this.#retry(mail)}></uui-button>`
           : nothing}
-      </uui-table-cell>
-    </uui-table-row>`;
+      </div>
+    </div>`;
   }
 
   #renderMails(overview: NotificationsOverview) {
-    return html`<uui-box headline=${this.localize.term('esattoDevOps_notificationMailsHeadline')}>
+    const headline = this.localize.term('esattoDevOps_notificationMailsHeadline');
+
+    return html`<section class="panel" style="--accent: ${accentFor(2)}">
+      ${panelHeader(headline, overview.mails.length)}
       ${overview.mails.length === 0
         ? html`<p id="no-mails" class="muted">${this.localize.term('esattoDevOps_notificationNoMails')}</p>`
-        : html`<div class="table-scroll">
-            <uui-table aria-label=${this.localize.term('esattoDevOps_notificationMailsHeadline')}>
-              <uui-table-head>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_notificationColumnWhen')}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_notificationColumnEvent')}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_notificationColumnCard')}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_notificationColumnTo')}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_notificationColumnState')}</uui-table-head-cell>
-                <uui-table-head-cell></uui-table-head-cell>
-              </uui-table-head>
-              ${repeat(overview.mails, (mail) => mail.id, (mail) => this.#renderMail(mail))}
-            </uui-table>
-          </div>`}
-    </uui-box>`;
+        : html`<div class="log" role="list" aria-label=${headline}>${repeat(overview.mails, (mail) => mail.id, (mail) => this.#renderMail(mail))}</div>`}
+    </section>`;
   }
 
   override render() {
@@ -337,179 +453,102 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
         : html`<div class="state"><uui-loader aria-label=${this.localize.term('esattoDevOps_notificationsLoading')}></uui-loader></div>`;
     }
 
-    return html`<p class="intro">${this.localize.term('esattoDevOps_notificationsIntro', MAX_RECIPIENTS)}</p>
-      ${this.#renderBanner(this._overview)}${this.#renderEvents(this._overview)}${this.#renderTest()}${this.#renderMails(this._overview)}`;
+    return html`${this.#renderHero(this._overview)}${this.#renderEvents(this._overview)}${this.#renderTest()}${this.#renderMails(this._overview)}`;
   }
 
-  static override styles = css`
-    :host {
-      display: flex;
-      flex-direction: column;
-      box-sizing: border-box;
-      height: 100%;
-      overflow: auto;
-      padding: var(--uui-size-layout-1);
-      gap: var(--uui-size-space-5);
-      background: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--uui-color-selected) 7%, var(--uui-color-background)) 0,
-        var(--uui-color-background) 320px
-      );
-    }
-
-    .intro {
-      margin: 0;
-      max-width: 70ch;
-      color: var(--uui-color-text-alt);
-    }
-
-    .state {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--uui-size-space-4);
-      padding: var(--uui-size-layout-2);
-    }
-
-    .muted {
-      margin: 0;
-      color: var(--uui-color-text-alt);
-    }
-
-    uui-box .muted {
-      margin-bottom: var(--uui-size-space-3);
-    }
-
-    .warning {
-      padding: var(--uui-size-space-3) var(--uui-size-space-4);
-      border-radius: var(--uui-border-radius);
-      border: 1px solid color-mix(in srgb, var(--uui-color-warning) 55%, transparent);
-      background: color-mix(in srgb, var(--uui-color-warning) 16%, var(--uui-color-surface));
-      color: var(--uui-color-text);
-      max-width: 90ch;
-    }
-
-    .row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--uui-size-space-3);
-    }
-
-    /* one event: the switch with its name and hint, the addresses, Save; a refusal goes under the addresses */
-    .event {
-      display: grid;
-      grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.6fr) auto;
-      gap: var(--uui-size-space-2) var(--uui-size-space-4);
-      align-items: start;
-      padding: var(--uui-size-space-4) 0;
-      border-top: 1px solid var(--uui-color-border);
-    }
-
-    .event:first-child {
-      border-top: none;
-      padding-top: 0;
-    }
-
-    .event:last-child {
-      padding-bottom: 0;
-    }
-
-    .event-text {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .event-name {
-      font-weight: 600;
-    }
-
-    .event-hint {
-      color: var(--uui-color-text-alt);
-      font-size: var(--uui-type-small-size);
-    }
-
-    .recipients {
-      width: 100%;
-    }
-
-    .row-error {
-      grid-column: 2 / -1;
-      color: var(--uui-color-danger-standalone);
-      font-size: var(--uui-type-small-size);
-      overflow-wrap: anywhere;
-    }
-
-    @media (max-width: 900px) {
-      .event {
-        grid-template-columns: minmax(0, 1fr);
-        justify-items: start;
+  static override styles = [
+    sectionStyles,
+    css`
+      /* one event: a card with the switch and its name, the addresses, and Save at the bottom (a refusal beside it) */
+      .events {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
       }
 
+      .event {
+        display: flex;
+        flex-direction: column;
+        gap: var(--uui-size-space-3);
+      }
+
+      .event-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .event-name {
+        font-weight: 600;
+      }
+
+      .event:not([data-on]) .event-name {
+        color: var(--uui-color-text-alt);
+      }
+
+      .event-hint {
+        color: var(--uui-color-text-alt);
+        font-size: var(--uui-type-small-size);
+      }
+
+      /* the tags of the addresses and the box for the next one, wrapping like the tags of a card */
       .recipients {
-        justify-self: stretch;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--uui-size-space-2);
+        align-items: center;
+        width: 100%;
+        min-width: 0;
+      }
+
+      .recipient {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+
+      .recipient-input {
+        flex: 1;
+        min-width: 160px;
+      }
+
+      .remove-recipient {
+        margin-left: var(--uui-size-space-2);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      .event-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: var(--uui-size-space-3);
+        margin-top: auto; /* the cards of a row are as tall as the tallest, and Save stays at the bottom of each */
       }
 
       .row-error {
-        grid-column: 1;
+        flex: 1 1 180px;
+        color: var(--uui-color-danger-standalone);
+        font-size: var(--uui-type-small-size);
+        overflow-wrap: anywhere;
       }
-    }
 
-    #test-address {
-      width: 340px;
-      max-width: 100%;
-    }
+      .test-description {
+        margin-bottom: var(--uui-size-space-3);
+      }
 
-    .result {
-      padding: var(--uui-size-space-2) var(--uui-size-space-3);
-      border-radius: var(--uui-border-radius);
-      border: 1px solid transparent;
-      overflow-wrap: anywhere;
-      color: var(--uui-color-text);
-    }
+      #test-address {
+        width: 340px;
+        max-width: 100%;
+      }
 
-    .result.ok {
-      background: color-mix(in srgb, var(--uui-color-positive) 14%, var(--uui-color-surface));
-      border-color: color-mix(in srgb, var(--uui-color-positive) 40%, transparent);
-    }
-
-    .result.bad {
-      background: color-mix(in srgb, var(--uui-color-danger) 14%, var(--uui-color-surface));
-      border-color: color-mix(in srgb, var(--uui-color-danger) 40%, transparent);
-    }
-
-    .table-scroll {
-      overflow-x: auto;
-    }
-
-    uui-table-cell {
-      vertical-align: top;
-      overflow-wrap: anywhere;
-    }
-
-    .card-id {
-      color: var(--uui-color-text-alt);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .time,
-    .to {
-      white-space: nowrap;
-      overflow-wrap: normal; /* an address is never broken in the middle; a long one scrolls with the table */
-    }
-
-    .error-text {
-      margin-top: var(--uui-size-space-2);
-      color: var(--uui-color-danger-standalone);
-      font-size: var(--uui-type-small-size);
-    }
-
-    .row-actions {
-      white-space: nowrap;
-      text-align: right;
-    }
-  `;
+      .to {
+        overflow-wrap: anywhere;
+      }
+    `,
+  ];
 }
 
 export default EsattoDevOpsNotificationsViewElement;

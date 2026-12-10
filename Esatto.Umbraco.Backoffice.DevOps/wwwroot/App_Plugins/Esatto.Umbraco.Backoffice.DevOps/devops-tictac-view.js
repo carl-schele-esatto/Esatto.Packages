@@ -1,109 +1,110 @@
-import { css as Q, state as h, customElement as Y, html as c, repeat as Z, nothing as y } from "@umbraco-cms/backoffice/external/lit";
-import { UmbLitElement as tt } from "@umbraco-cms/backoffice/lit-element";
-import { umbConfirmModal as et } from "@umbraco-cms/backoffice/modal";
-import { p as it, n as w, q as at, t as st, d as ot, v as lt, w as ct, x as rt, y as nt } from "./notify.js";
-const dt = ["Pending", "Creating", "Failed", "Created"], R = 4e3, ut = (t) => `esattoDevOps_tictacState_${dt.includes(t) ? t : "unknown"}`, ht = { Pending: 38, Creating: 215, Failed: 2, Created: 150 }, pt = (t) => ht[t] ?? 215, vt = (t) => t.state === "Failed", _t = (t) => t.some((e) => e.state === "Pending" || e.state === "Creating"), bt = (t) => _t(t) ? 3e3 : 2e4, L = (t, e) => t.enabled !== e.enabled || (t.projectId ?? "") !== (e.projectId ?? ""), W = (t) => t.trim().length > 0 && t.length <= R;
-var mt = Object.defineProperty, ft = Object.getOwnPropertyDescriptor, A = (t) => {
+import { css as it, state as p, customElement as st, html as c, repeat as at, nothing as v } from "@umbraco-cms/backoffice/external/lit";
+import { UmbLitElement as ct } from "@umbraco-cms/backoffice/lit-element";
+import { umbConfirmModal as ot } from "@umbraco-cms/backoffice/modal";
+import { p as lt, n as D, q as nt, t as rt, d as dt, v as ht, w as pt, x as ut, y as _t } from "./notify.js";
+import { a as I } from "./board-style.js";
+import { s as vt, p as W, h as mt } from "./section-style.js";
+const ft = ["Pending", "Creating", "Failed", "Created"], M = 4e3, $t = (t) => `esattoDevOps_tictacState_${ft.includes(t) ? t : "unknown"}`, bt = { Pending: 38, Creating: 215, Failed: 2, Created: 150 }, gt = (t) => bt[t] ?? 215, yt = (t) => t.state === "Failed", Ot = (t) => t.some((e) => e.state === "Pending" || e.state === "Creating"), Dt = (t) => Ot(t) ? 3e3 : 2e4, A = (t, e) => t.enabled !== e.enabled || (t.projectId ?? "") !== (e.projectId ?? ""), H = (t) => t.trim().length > 0 && t.length <= M;
+var jt = Object.defineProperty, kt = Object.getOwnPropertyDescriptor, N = (t) => {
   throw TypeError(t);
-}, d = (t, e, s, o) => {
-  for (var u = o > 1 ? void 0 : o ? ft(e, s) : e, x = t.length - 1, I; x >= 0; x--)
-    (I = t[x]) && (u = (o ? I(e, s, u) : I(u)) || u);
-  return o && u && mt(e, s, u), u;
-}, T = (t, e, s) => e.has(t) || A("Cannot " + s), l = (t, e, s) => (T(t, e, "read from private field"), s ? s.call(t) : e.get(t)), n = (t, e, s) => e.has(t) ? A("Cannot add the same private member more than once") : e instanceof WeakSet ? e.add(t) : e.set(t, s), _ = (t, e, s, o) => (T(t, e, "write to private field"), e.set(t, s), s), a = (t, e, s) => (T(t, e, "access private method"), s), E = (t, e, s, o) => ({
-  set _(u) {
-    _(t, e, u);
+}, d = (t, e, a, o) => {
+  for (var h = o > 1 ? void 0 : o ? kt(e, a) : e, T = t.length - 1, E; T >= 0; T--)
+    (E = t[T]) && (h = (o ? E(e, a, h) : E(h)) || h);
+  return o && h && jt(e, a, h), h;
+}, P = (t, e, a) => e.has(t) || N("Cannot " + a), l = (t, e, a) => (P(t, e, "read from private field"), a ? a.call(t) : e.get(t)), r = (t, e, a) => e.has(t) ? N("Cannot add the same private member more than once") : e instanceof WeakSet ? e.add(t) : e.set(t, a), m = (t, e, a, o) => (P(t, e, "write to private field"), e.set(t, a), a), s = (t, e, a) => (P(t, e, "access private method"), a), x = (t, e, a, o) => ({
+  set _(h) {
+    m(t, e, h);
   },
   get _() {
     return l(t, e, o);
   }
-}), $, v, f, i, p, b, g, C, k, O, z, m, S, M, N, H, q, F, P, V, D, j, U, G, K, B, J, X;
-let r = class extends tt {
+}), y, _, b, i, u, f, g, S, w, j, k, $, F, q, V, U, G, R, L, K, z, C, B, O, J, X, Q, Y, Z, tt, et;
+let n = class extends ct {
   constructor() {
-    super(...arguments), n(this, i), this._loadFailed = !1, this._projects = [], this._projectsFailed = !1, this._code = "", this._enabled = !1, this._projectId = "", this._working = !1, n(this, $), n(this, v, 0), n(this, f, !1), n(this, g, 0), n(this, O, () => {
-      document.visibilityState === "visible" && a(this, i, p).call(this, !0);
-    }), n(this, z, () => {
-      a(this, i, p).call(this, !0);
-    }), n(this, F, (t) => {
+    super(...arguments), r(this, i), this._loadFailed = !1, this._projects = [], this._projectsFailed = !1, this._code = "", this._enabled = !1, this._projectId = "", this._working = !1, r(this, y), r(this, _, 0), r(this, b, !1), r(this, g, 0), r(this, j, () => {
+      document.visibilityState === "visible" && s(this, i, u).call(this, !0);
+    }), r(this, k, () => {
+      s(this, i, u).call(this, !0);
+    }), r(this, R, (t) => {
       this._projectId = t.target.value, this._projectId === "" && (this._enabled = !1);
-    }), n(this, P, (t) => {
+    }), r(this, L, (t) => {
       this._enabled = t.target.checked;
-    }), n(this, D, ""), n(this, j, []);
+    }), r(this, z, ""), r(this, C, []);
   }
   connectedCallback() {
-    super.connectedCallback(), _(this, f, !0), document.addEventListener("visibilitychange", l(this, O)), window.addEventListener("focus", l(this, z)), a(this, i, p).call(this);
+    super.connectedCallback(), m(this, b, !0), document.addEventListener("visibilitychange", l(this, j)), window.addEventListener("focus", l(this, k)), s(this, i, u).call(this);
   }
   disconnectedCallback() {
-    super.disconnectedCallback(), _(this, f, !1), document.removeEventListener("visibilitychange", l(this, O)), window.removeEventListener("focus", l(this, z)), window.clearTimeout(l(this, $));
+    super.disconnectedCallback(), m(this, b, !1), document.removeEventListener("visibilitychange", l(this, j)), window.removeEventListener("focus", l(this, k)), window.clearTimeout(l(this, y));
   }
   render() {
-    return this._overview ? c`<p class="intro">${this.localize.term("esattoDevOps_tictacIntro")}</p>
-      ${a(this, i, B).call(this, this._overview)}${a(this, i, X).call(this, this._overview)}` : this._loadFailed ? c`<div class="state">
+    return this._overview ? c`${s(this, i, et).call(this, this._overview)}${s(this, i, Y).call(this, this._overview)}${s(this, i, tt).call(this, this._overview)}` : this._loadFailed ? c`<div class="state">
             <p>${this.localize.term("esattoDevOps_tictacLoadFailed")}</p>
-            <uui-button look="primary" label=${this.localize.term("esattoDevOps_tryAgain")} @click=${() => a(this, i, p).call(this)}></uui-button>
+            <uui-button look="primary" label=${this.localize.term("esattoDevOps_tryAgain")} @click=${() => s(this, i, u).call(this)}></uui-button>
           </div>` : c`<div class="state"><uui-loader aria-label=${this.localize.term("esattoDevOps_tictacLoading")}></uui-loader></div>`;
   }
 };
-$ = /* @__PURE__ */ new WeakMap();
-v = /* @__PURE__ */ new WeakMap();
-f = /* @__PURE__ */ new WeakMap();
+y = /* @__PURE__ */ new WeakMap();
+_ = /* @__PURE__ */ new WeakMap();
+b = /* @__PURE__ */ new WeakMap();
 i = /* @__PURE__ */ new WeakSet();
-p = async function(t = !1) {
-  const e = ++E(this, v)._;
+u = async function(t = !1) {
+  const e = ++x(this, _)._;
   try {
-    const s = await it();
-    if (e !== l(this, v)) return;
-    a(this, i, b).call(this, s), this._loadFailed = !1;
+    const a = await lt();
+    if (e !== l(this, _)) return;
+    s(this, i, f).call(this, a), this._loadFailed = !1;
   } catch {
-    if (e !== l(this, v)) return;
-    this._overview ? t || w(this, "danger", this.localize.term("esattoDevOps_tictacLoadFailed")) : this._loadFailed = !0, a(this, i, k).call(this);
+    if (e !== l(this, _)) return;
+    this._overview ? t || D(this, "danger", this.localize.term("esattoDevOps_tictacLoadFailed")) : this._loadFailed = !0, s(this, i, w).call(this);
   }
 };
-b = function(t, { replaceDraft: e = !1 } = {}) {
-  const s = this._overview, o = s !== void 0 && L({ enabled: s.enabled, projectId: s.projectId }, { enabled: this._enabled, projectId: this._projectId });
-  E(this, v)._++, this._overview = t, t.codeIsSet && !s?.codeIsSet && a(this, i, C).call(this), (e || !o) && (this._enabled = t.enabled, this._projectId = t.projectId ?? ""), t.codeIsSet || (this._projects = [], this._projectsFailed = !1, this._testResult = void 0), a(this, i, k).call(this);
+f = function(t, { replaceDraft: e = !1 } = {}) {
+  const a = this._overview, o = a !== void 0 && A({ enabled: a.enabled, projectId: a.projectId }, { enabled: this._enabled, projectId: this._projectId });
+  x(this, _)._++, this._overview = t, t.codeIsSet && !a?.codeIsSet && s(this, i, S).call(this), (e || !o) && (this._enabled = t.enabled, this._projectId = t.projectId ?? ""), t.codeIsSet || (this._projects = [], this._projectsFailed = !1, this._testResult = void 0), s(this, i, w).call(this);
 };
 g = /* @__PURE__ */ new WeakMap();
-C = async function() {
-  const t = ++E(this, g)._;
+S = async function() {
+  const t = ++x(this, g)._;
   this._projectsFailed = !1;
   try {
-    const e = await at();
+    const e = await nt();
     t === l(this, g) && (this._projects = e);
   } catch {
     if (t !== l(this, g)) return;
     this._projects = [], this._projectsFailed = !0;
   }
 };
-k = function() {
-  window.clearTimeout(l(this, $)), !(!l(this, f) || !this._overview) && _(this, $, window.setTimeout(() => {
-    document.visibilityState === "hidden" ? a(this, i, k).call(this) : a(this, i, p).call(this, !0);
-  }, bt(this._overview.activities)));
+w = function() {
+  window.clearTimeout(l(this, y)), !(!l(this, b) || !this._overview) && m(this, y, window.setTimeout(() => {
+    document.visibilityState === "hidden" ? s(this, i, w).call(this) : s(this, i, u).call(this, !0);
+  }, Dt(this._overview.activities)));
 };
-O = /* @__PURE__ */ new WeakMap();
-z = /* @__PURE__ */ new WeakMap();
-m = async function(t, e) {
+j = /* @__PURE__ */ new WeakMap();
+k = /* @__PURE__ */ new WeakMap();
+$ = async function(t, e) {
   if (!this._working) {
     this._working = !0;
     try {
       await e();
-    } catch (s) {
-      w(this, "danger", ot(t, s)), await a(this, i, p).call(this, !0);
+    } catch (a) {
+      D(this, "danger", dt(t, a)), await s(this, i, u).call(this, !0);
     } finally {
       this._working = !1;
     }
   }
 };
-S = function() {
+F = function() {
   const t = this._code.trim();
-  if (W(t))
-    return a(this, i, m).call(this, this.localize.term("esattoDevOps_tictacCodeSaveFailed"), async () => {
-      const e = this._overview?.codeIsSet === !0, s = await lt(t);
-      this._code = "", this._testResult = void 0, a(this, i, b).call(this, s), e && a(this, i, C).call(this), w(this, "positive", this.localize.term("esattoDevOps_tictacCodeSaved"));
+  if (H(t))
+    return s(this, i, $).call(this, this.localize.term("esattoDevOps_tictacCodeSaveFailed"), async () => {
+      const e = this._overview?.codeIsSet === !0, a = await ht(t);
+      this._code = "", this._testResult = void 0, s(this, i, f).call(this, a), e && s(this, i, S).call(this), D(this, "positive", this.localize.term("esattoDevOps_tictacCodeSaved"));
     });
 };
-M = async function() {
+q = async function() {
   try {
-    await et(this, {
+    await ot(this, {
       headline: this.localize.term("esattoDevOps_tictacRemoveCodeHeadline"),
       content: this.localize.term("esattoDevOps_tictacRemoveCodeBody"),
       color: "danger",
@@ -113,66 +114,70 @@ M = async function() {
   } catch {
     return;
   }
-  await a(this, i, m).call(this, this.localize.term("esattoDevOps_tictacCodeRemoveFailed"), async () => {
-    a(this, i, b).call(this, await ct(), { replaceDraft: !0 }), w(this, "positive", this.localize.term("esattoDevOps_tictacCodeRemoved"));
+  await s(this, i, $).call(this, this.localize.term("esattoDevOps_tictacCodeRemoveFailed"), async () => {
+    s(this, i, f).call(this, await pt(), { replaceDraft: !0 }), D(this, "positive", this.localize.term("esattoDevOps_tictacCodeRemoved"));
   });
 };
-N = function() {
-  return a(this, i, m).call(this, this.localize.term("esattoDevOps_tictacTestFailed"), async () => {
-    this._testResult = void 0, this._testResult = await rt();
+V = function() {
+  return s(this, i, $).call(this, this.localize.term("esattoDevOps_tictacTestFailed"), async () => {
+    this._testResult = void 0, this._testResult = await ut();
   });
 };
-H = function() {
-  return a(this, i, m).call(this, this.localize.term("esattoDevOps_tictacOptionsSaveFailed"), async () => {
-    a(this, i, b).call(this, await st({ enabled: this._enabled, projectId: this._projectId === "" ? null : this._projectId }), { replaceDraft: !0 }), w(this, "positive", this.localize.term("esattoDevOps_tictacOptionsSaved"));
+U = function() {
+  return s(this, i, $).call(this, this.localize.term("esattoDevOps_tictacOptionsSaveFailed"), async () => {
+    s(this, i, f).call(this, await rt({ enabled: this._enabled, projectId: this._projectId === "" ? null : this._projectId }), { replaceDraft: !0 }), D(this, "positive", this.localize.term("esattoDevOps_tictacOptionsSaved"));
   });
 };
-q = function(t) {
-  return a(this, i, m).call(this, this.localize.term("esattoDevOps_tictacRetryFailed"), async () => {
-    a(this, i, b).call(this, await nt(t.id));
+G = function(t) {
+  return s(this, i, $).call(this, this.localize.term("esattoDevOps_tictacRetryFailed"), async () => {
+    s(this, i, f).call(this, await _t(t.id));
   });
 };
-F = /* @__PURE__ */ new WeakMap();
-P = /* @__PURE__ */ new WeakMap();
-V = function(t) {
+R = /* @__PURE__ */ new WeakMap();
+L = /* @__PURE__ */ new WeakMap();
+K = function(t) {
   return this.localize.date(new Date(t), { dateStyle: "medium", timeStyle: "short" });
 };
-D = /* @__PURE__ */ new WeakMap();
-j = /* @__PURE__ */ new WeakMap();
-U = function(t) {
+z = /* @__PURE__ */ new WeakMap();
+C = /* @__PURE__ */ new WeakMap();
+B = function(t) {
   const e = [
     { name: this.localize.term("esattoDevOps_tictacProjectChoose"), value: "", selected: this._projectId === "" },
     ...this._projects.map((o) => ({ name: o.name, value: o.id, selected: o.id === this._projectId }))
   ];
   t.projectId && !this._projects.some((o) => o.id === t.projectId) && e.push({ name: t.projectName ?? t.projectId, value: t.projectId, selected: t.projectId === this._projectId });
-  const s = JSON.stringify(e);
-  return s !== l(this, D) && (_(this, D, s), _(this, j, e)), l(this, j);
+  const a = JSON.stringify(e);
+  return a !== l(this, z) && (m(this, z, a), m(this, C, e)), l(this, C);
 };
-G = function(t) {
-  return c`<umb-property-layout
-      label=${this.localize.term("esattoDevOps_tictacCodeLabel")}
-      description=${this.localize.term("esattoDevOps_tictacCodeDescription")}>
-      <div slot="editor" class="stack">
+O = function(t, e, a, o) {
+  return c`<div class="setting item" style="--accent: ${I(a)}">
+      <div class="item-title">${t}</div>
+      ${e ? c`<p class="item-description">${e}</p>` : v}
+      <div class="setting-editor">${o}</div>
+    </div>`;
+};
+J = function(t) {
+  return s(this, i, O).call(this, this.localize.term("esattoDevOps_tictacCodeLabel"), this.localize.term("esattoDevOps_tictacCodeDescription"), 0, c`<div class="stack">
         <div class="row">
           <uui-input
             id="code"
             type="password"
             autocomplete="new-password"
-            maxlength=${R}
+            maxlength=${M}
             label=${this.localize.term("esattoDevOps_tictacCodeLabel")}
             placeholder=${this.localize.term("esattoDevOps_tictacCodePlaceholder")}
             .value=${this._code}
             ?disabled=${this._working}
             @input=${(e) => this._code = e.target.value}
             @keydown=${(e) => {
-    e.key === "Enter" && a(this, i, S).call(this);
+    e.key === "Enter" && s(this, i, F).call(this);
   }}></uui-input>
           <uui-button
             id="save-code"
             look="primary"
             label=${this.localize.term("esattoDevOps_tictacSaveCode")}
-            ?disabled=${this._working || !W(this._code)}
-            @click=${() => a(this, i, S).call(this)}></uui-button>
+            ?disabled=${this._working || !H(this._code)}
+            @click=${() => s(this, i, F).call(this)}></uui-button>
         </div>
 
         <div class="row">
@@ -184,275 +189,184 @@ G = function(t) {
                   look="secondary"
                   label=${this.localize.term("esattoDevOps_tictacTest")}
                   ?disabled=${this._working}
-                  @click=${() => a(this, i, N).call(this)}></uui-button>
+                  @click=${() => s(this, i, V).call(this)}></uui-button>
                 <uui-button
                   id="remove-code"
                   look="secondary"
                   color="danger"
                   label=${this.localize.term("esattoDevOps_tictacRemoveCode")}
                   ?disabled=${this._working}
-                  @click=${() => a(this, i, M).call(this)}></uui-button>` : y}
+                  @click=${() => s(this, i, q).call(this)}></uui-button>` : v}
         </div>
 
-        ${this._testResult ? c`<div id="test-result" class=${this._testResult.ok ? "result ok" : "result bad"} role="status">${this._testResult.message}</div>` : y}
-      </div>
-    </umb-property-layout>`;
+        ${this._testResult ? c`<div id="test-result" class=${this._testResult.ok ? "result ok" : "result bad"} role="status">${this._testResult.message}</div>` : v}
+      </div>`);
 };
-K = function(t) {
-  return !t.codeIsSet && !t.projectId ? c`<umb-property-layout label=${this.localize.term("esattoDevOps_tictacProjectLabel")}>
-        <p slot="editor" id="project-needs-code" class="muted">${this.localize.term("esattoDevOps_tictacProjectNeedsCode")}</p>
-      </umb-property-layout>` : c`<umb-property-layout
-      label=${this.localize.term("esattoDevOps_tictacProjectLabel")}
-      description=${this.localize.term("esattoDevOps_tictacProjectDescription")}>
-      <div slot="editor" class="stack">
+X = function(t) {
+  return !t.codeIsSet && !t.projectId ? s(this, i, O).call(this, this.localize.term("esattoDevOps_tictacProjectLabel"), "", 1, c`<p id="project-needs-code" class="muted">${this.localize.term("esattoDevOps_tictacProjectNeedsCode")}</p>`) : s(this, i, O).call(this, this.localize.term("esattoDevOps_tictacProjectLabel"), this.localize.term("esattoDevOps_tictacProjectDescription"), 1, c`<div class="stack">
         <uui-select
           id="project"
           label=${this.localize.term("esattoDevOps_tictacProjectLabel")}
-          .options=${a(this, i, U).call(this, t)}
+          .options=${s(this, i, B).call(this, t)}
           ?disabled=${this._working}
-          @change=${l(this, F)}></uui-select>
+          @change=${l(this, R)}></uui-select>
         ${this._projectsFailed ? c`<div class="row">
               <span id="projects-failed" class="bad-text">${this.localize.term("esattoDevOps_tictacProjectsFailed")}</span>
               <uui-button
                 look="secondary"
                 label=${this.localize.term("esattoDevOps_tryAgain")}
-                @click=${() => a(this, i, C).call(this)}></uui-button>
-            </div>` : y}
-      </div>
-    </umb-property-layout>`;
+                @click=${() => s(this, i, S).call(this)}></uui-button>
+            </div>` : v}
+      </div>`);
 };
-B = function(t) {
-  const e = L({ enabled: t.enabled, projectId: t.projectId }, { enabled: this._enabled, projectId: this._projectId }), s = t.codeIsSet && this._projectId !== "", o = t.codeIsSet ? "esattoDevOps_tictacEnabledNeedsProject" : "esattoDevOps_tictacEnabledNeedsCode";
-  return c`<uui-box headline=${this.localize.term("esattoDevOps_tictacOptionsHeadline")}>
-      ${a(this, i, G).call(this, t)}${a(this, i, K).call(this, t)}
-      <umb-property-layout
-        label=${this.localize.term("esattoDevOps_tictacEnabledHeading")}
-        description=${s ? "" : this.localize.term(o)}>
-        <div slot="editor" class="row">
-          <uui-toggle
-            id="enabled"
-            label=${this.localize.term("esattoDevOps_tictacEnabledLabel")}
-            .checked=${this._enabled}
-            ?disabled=${this._working || !s}
-            @change=${l(this, P)}></uui-toggle>
-        </div>
-      </umb-property-layout>
+Q = function(t) {
+  const e = t.codeIsSet && this._projectId !== "", a = t.codeIsSet ? "esattoDevOps_tictacEnabledNeedsProject" : "esattoDevOps_tictacEnabledNeedsCode";
+  return s(this, i, O).call(this, this.localize.term("esattoDevOps_tictacEnabledHeading"), e ? "" : this.localize.term(a), 2, c`<div class="row">
+        <uui-toggle
+          id="enabled"
+          label=${this.localize.term("esattoDevOps_tictacEnabledLabel")}
+          .checked=${this._enabled}
+          ?disabled=${this._working || !e}
+          @change=${l(this, L)}></uui-toggle>
+      </div>`);
+};
+Y = function(t) {
+  const e = A({ enabled: t.enabled, projectId: t.projectId }, { enabled: this._enabled, projectId: this._projectId });
+  return c`<section class="panel" style="--accent: ${I(0)}">
+      ${W(this.localize.term("esattoDevOps_tictacOptionsHeadline"))}
+      <div class="grid settings">${s(this, i, J).call(this, t)}${s(this, i, X).call(this, t)}${s(this, i, Q).call(this, t)}</div>
       <div class="actions">
         <uui-button
           id="save-options"
           look="primary"
           label=${this.localize.term("esattoDevOps_tictacSaveOptions")}
           ?disabled=${this._working || !e}
-          @click=${() => a(this, i, H).call(this)}></uui-button>
+          @click=${() => s(this, i, U).call(this)}></uui-button>
       </div>
-    </uui-box>`;
+    </section>`;
 };
-J = function(t) {
-  return c`<uui-table-row data-activity-id=${t.id} data-state=${t.state}>
-      <uui-table-cell class="card-cell"><span class="card-id">#${t.ticketId}</span> ${t.ticketTitle}</uui-table-cell>
-      <uui-table-cell>${t.name}</uui-table-cell>
-      <uui-table-cell>${t.projectName}</uui-table-cell>
-      <uui-table-cell>
-        <span class="chip" style="--h: ${pt(t.state)}">${this.localize.term(ut(t.state))}</span>
-        ${t.error ? c`<div class="error-text">${t.error}</div>` : y}
-      </uui-table-cell>
-      <uui-table-cell class="time">${a(this, i, V).call(this, t.changedUtc)}</uui-table-cell>
-      <uui-table-cell class="row-actions">
-        ${vt(t) ? c`<uui-button
+Z = function(t) {
+  const e = gt(t.state);
+  return c`<div class="log-item item" role="listitem" data-activity-id=${t.id} data-state=${t.state} style="--accent: ${mt(e)}">
+      <div class="log-main">
+        <div class="log-title"><span class="card-id">#${t.ticketId}</span> ${t.ticketTitle}</div>
+        <div class="log-meta">${t.name} · ${t.projectName}</div>
+        ${t.error ? c`<div class="error-text">${t.error}</div>` : v}
+      </div>
+      <div class="log-side">
+        <span class="chip" style="--h: ${e}">${this.localize.term($t(t.state))}</span>
+        <span class="time">${s(this, i, K).call(this, t.changedUtc)}</span>
+        ${yt(t) ? c`<uui-button
               class="retry"
               look="secondary"
               compact
               label=${this.localize.term("esattoDevOps_tictacRetry")}
               ?disabled=${this._working}
-              @click=${() => a(this, i, q).call(this, t)}></uui-button>` : y}
-      </uui-table-cell>
-    </uui-table-row>`;
+              @click=${() => s(this, i, G).call(this, t)}></uui-button>` : v}
+      </div>
+    </div>`;
 };
-X = function(t) {
-  return c`<uui-box headline=${this.localize.term("esattoDevOps_tictacActivitiesHeadline")}>
-      ${t.activities.length === 0 ? c`<p id="no-activities" class="muted">${this.localize.term("esattoDevOps_tictacNoActivities")}</p>` : c`<div class="table-scroll">
-            <uui-table aria-label=${this.localize.term("esattoDevOps_tictacActivitiesHeadline")}>
-              <uui-table-head>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_tictacColumnCard")}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_tictacColumnActivity")}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_tictacColumnProject")}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_tictacColumnState")}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term("esattoDevOps_tictacColumnChanged")}</uui-table-head-cell>
-                <uui-table-head-cell></uui-table-head-cell>
-              </uui-table-head>
-              ${Z(t.activities, (e) => e.id, (e) => a(this, i, J).call(this, e))}
-            </uui-table>
-          </div>`}
-    </uui-box>`;
+tt = function(t) {
+  const e = this.localize.term("esattoDevOps_tictacActivitiesHeadline");
+  return c`<section class="panel" style="--accent: ${I(3)}">
+      ${W(e, t.activities.length)}
+      ${t.activities.length === 0 ? c`<p id="no-activities" class="muted">${this.localize.term("esattoDevOps_tictacNoActivities")}</p>` : c`<div class="log" role="list" aria-label=${e}>${at(t.activities, (a) => a.id, (a) => s(this, i, Z).call(this, a))}</div>`}
+    </section>`;
 };
-r.styles = Q`
-    :host {
-      display: flex;
-      flex-direction: column;
-      box-sizing: border-box;
-      height: 100%;
-      overflow: auto;
-      padding: var(--uui-size-layout-1);
-      gap: var(--uui-size-space-5);
-      background: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--uui-color-selected) 7%, var(--uui-color-background)) 0,
-        var(--uui-color-background) 320px
-      );
-    }
+et = function(t) {
+  return c`<div class="hero" style="--accent: ${I(1)}">
+      <span class="hero-icon" aria-hidden="true"><uui-icon name="icon-time"></uui-icon></span>
+      <div class="hero-text">
+        <h2 class="hero-title">${this.localize.term("esattoDevOps_tictacTab")}</h2>
+        <p class="hero-intro">${this.localize.term("esattoDevOps_tictacIntro")}</p>
+      </div>
+      <div class="hero-aside">
+        <span id="tictac-status" class=${t.enabled ? "pill ok" : "pill off"}>
+          ${this.localize.term(t.enabled ? "esattoDevOps_tictacStatusOn" : "esattoDevOps_tictacStatusOff")}
+        </span>
+      </div>
+    </div>`;
+};
+n.styles = [
+  vt,
+  it`
+      .settings {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+      }
 
-    .intro {
-      margin: 0;
-      max-width: 70ch;
-      color: var(--uui-color-text-alt);
-    }
+      .setting-editor {
+        margin-top: var(--uui-size-space-3);
+      }
 
-    .state {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--uui-size-space-4);
-      padding: var(--uui-size-layout-2);
-    }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--uui-size-space-3);
+        align-items: flex-start;
+      }
 
-    .stack {
-      display: flex;
-      flex-direction: column;
-      gap: var(--uui-size-space-3);
-      align-items: flex-start;
-    }
+      #code {
+        width: 420px;
+        max-width: 100%;
+      }
 
-    .row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--uui-size-space-3);
-    }
+      #project {
+        min-width: min(280px, 100%);
+      }
 
-    #code {
-      width: 420px;
-      max-width: 100%;
-    }
+      .actions {
+        display: flex;
+        justify-content: flex-end;
+        padding-top: var(--uui-size-space-4);
+      }
 
-    #project {
-      min-width: 280px;
-    }
+      .ok {
+        color: var(--uui-color-positive-standalone);
+        font-weight: 600;
+      }
 
-    .actions {
-      display: flex;
-      justify-content: flex-end;
-      padding-top: var(--uui-size-space-3);
-    }
+      .bad-text {
+        color: var(--uui-color-danger-standalone);
+      }
 
-    .muted {
-      margin: 0;
-      color: var(--uui-color-text-alt);
-    }
-
-    .ok {
-      color: var(--uui-color-positive-standalone);
-      font-weight: 600;
-    }
-
-    .bad-text {
-      color: var(--uui-color-danger-standalone);
-    }
-
-    .result {
-      padding: var(--uui-size-space-2) var(--uui-size-space-3);
-      border-radius: var(--uui-border-radius);
-      border: 1px solid transparent;
-      max-width: 70ch;
-      overflow-wrap: anywhere;
-    }
-
-    .result.ok {
-      font-weight: 400;
-      color: var(--uui-color-text);
-      background: color-mix(in srgb, var(--uui-color-positive) 14%, var(--uui-color-surface));
-      border-color: color-mix(in srgb, var(--uui-color-positive) 40%, transparent);
-    }
-
-    .result.bad {
-      color: var(--uui-color-text);
-      background: color-mix(in srgb, var(--uui-color-danger) 14%, var(--uui-color-surface));
-      border-color: color-mix(in srgb, var(--uui-color-danger) 40%, transparent);
-    }
-
-    .table-scroll {
-      overflow-x: auto;
-    }
-
-    uui-table-cell {
-      vertical-align: top;
-      overflow-wrap: anywhere;
-    }
-
-    .card-id {
-      color: var(--uui-color-text-alt);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .time {
-      white-space: nowrap;
-    }
-
-    /* the state chip: the same recipe as a card's status label */
-    .chip {
-      display: inline-block;
-      padding: 1px var(--uui-size-space-3);
-      border-radius: 999px;
-      font-size: var(--uui-type-small-size);
-      font-weight: 600;
-      border: 1px solid hsl(var(--h) 80% 50% / 35%);
-      background: hsl(var(--h) 80% 50% / 14%);
-      color: color-mix(in srgb, hsl(var(--h) 80% 48%) 45%, var(--uui-color-text));
-    }
-
-    .error-text {
-      margin-top: var(--uui-size-space-2);
-      color: var(--uui-color-danger-standalone);
-      font-size: var(--uui-type-small-size);
-    }
-
-    .row-actions {
-      white-space: nowrap;
-      text-align: right;
-    }
-  `;
+      .result {
+        max-width: 70ch;
+      }
+    `
+];
 d([
-  h()
-], r.prototype, "_overview", 2);
+  p()
+], n.prototype, "_overview", 2);
 d([
-  h()
-], r.prototype, "_loadFailed", 2);
+  p()
+], n.prototype, "_loadFailed", 2);
 d([
-  h()
-], r.prototype, "_projects", 2);
+  p()
+], n.prototype, "_projects", 2);
 d([
-  h()
-], r.prototype, "_projectsFailed", 2);
+  p()
+], n.prototype, "_projectsFailed", 2);
 d([
-  h()
-], r.prototype, "_code", 2);
+  p()
+], n.prototype, "_code", 2);
 d([
-  h()
-], r.prototype, "_enabled", 2);
+  p()
+], n.prototype, "_enabled", 2);
 d([
-  h()
-], r.prototype, "_projectId", 2);
+  p()
+], n.prototype, "_projectId", 2);
 d([
-  h()
-], r.prototype, "_testResult", 2);
+  p()
+], n.prototype, "_testResult", 2);
 d([
-  h()
-], r.prototype, "_working", 2);
-r = d([
-  Y("esatto-devops-tictac-view")
-], r);
-const Ot = r;
+  p()
+], n.prototype, "_working", 2);
+n = d([
+  st("esatto-devops-tictac-view")
+], n);
+const Et = n;
 export {
-  r as EsattoDevOpsTicTacViewElement,
-  Ot as default
+  n as EsattoDevOpsTicTacViewElement,
+  Et as default
 };
 //# sourceMappingURL=devops-tictac-view.js.map

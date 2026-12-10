@@ -20,6 +20,7 @@ import {
   saveTicTacOptions,
   testTicTac,
 } from './api.js';
+import { accentFor } from './board-style.js';
 import { describeError, notify } from './notify.js';
 import {
   canRetry,
@@ -30,6 +31,7 @@ import {
   stateHue,
   stateTextKey,
 } from './tictac.js';
+import { hueAccent, panelHeader, sectionStyles } from './section-style.js';
 import type { TicTacActivity, TicTacOverview, TicTacProjectOption, TicTacTestResult } from './tictac.js';
 
 @customElement('esatto-devops-tictac-view')
@@ -259,11 +261,21 @@ export class EsattoDevOpsTicTacViewElement extends UmbLitElement {
     return this.#optionsCache;
   }
 
+  /** One setting as a card of the board: its name, a sentence about it, and the editor. */
+  #setting(label: string, description: string, accentIndex: number, editor: unknown) {
+    return html`<div class="setting item" style="--accent: ${accentFor(accentIndex)}">
+      <div class="item-title">${label}</div>
+      ${description ? html`<p class="item-description">${description}</p>` : nothing}
+      <div class="setting-editor">${editor}</div>
+    </div>`;
+  }
+
   #renderCode(overview: TicTacOverview) {
-    return html`<umb-property-layout
-      label=${this.localize.term('esattoDevOps_tictacCodeLabel')}
-      description=${this.localize.term('esattoDevOps_tictacCodeDescription')}>
-      <div slot="editor" class="stack">
+    return this.#setting(
+      this.localize.term('esattoDevOps_tictacCodeLabel'),
+      this.localize.term('esattoDevOps_tictacCodeDescription'),
+      0,
+      html`<div class="stack">
         <div class="row">
           <uui-input
             id="code"
@@ -310,21 +322,25 @@ export class EsattoDevOpsTicTacViewElement extends UmbLitElement {
         ${this._testResult
           ? html`<div id="test-result" class=${this._testResult.ok ? 'result ok' : 'result bad'} role="status">${this._testResult.message}</div>`
           : nothing}
-      </div>
-    </umb-property-layout>`;
+      </div>`,
+    );
   }
 
   #renderProject(overview: TicTacOverview) {
     if (!overview.codeIsSet && !overview.projectId) {
-      return html`<umb-property-layout label=${this.localize.term('esattoDevOps_tictacProjectLabel')}>
-        <p slot="editor" id="project-needs-code" class="muted">${this.localize.term('esattoDevOps_tictacProjectNeedsCode')}</p>
-      </umb-property-layout>`;
+      return this.#setting(
+        this.localize.term('esattoDevOps_tictacProjectLabel'),
+        '',
+        1,
+        html`<p id="project-needs-code" class="muted">${this.localize.term('esattoDevOps_tictacProjectNeedsCode')}</p>`,
+      );
     }
 
-    return html`<umb-property-layout
-      label=${this.localize.term('esattoDevOps_tictacProjectLabel')}
-      description=${this.localize.term('esattoDevOps_tictacProjectDescription')}>
-      <div slot="editor" class="stack">
+    return this.#setting(
+      this.localize.term('esattoDevOps_tictacProjectLabel'),
+      this.localize.term('esattoDevOps_tictacProjectDescription'),
+      1,
+      html`<div class="stack">
         <uui-select
           id="project"
           label=${this.localize.term('esattoDevOps_tictacProjectLabel')}
@@ -340,29 +356,35 @@ export class EsattoDevOpsTicTacViewElement extends UmbLitElement {
                 @click=${() => this.#loadProjects()}></uui-button>
             </div>`
           : nothing}
-      </div>
-    </umb-property-layout>`;
+      </div>`,
+    );
+  }
+
+  #renderEnabled(overview: TicTacOverview) {
+    const canEnable = overview.codeIsSet && this._projectId !== '';
+    const needs = overview.codeIsSet ? 'esattoDevOps_tictacEnabledNeedsProject' : 'esattoDevOps_tictacEnabledNeedsCode';
+
+    return this.#setting(
+      this.localize.term('esattoDevOps_tictacEnabledHeading'),
+      canEnable ? '' : this.localize.term(needs),
+      2,
+      html`<div class="row">
+        <uui-toggle
+          id="enabled"
+          label=${this.localize.term('esattoDevOps_tictacEnabledLabel')}
+          .checked=${this._enabled}
+          ?disabled=${this._working || !canEnable}
+          @change=${this.#onEnabledChange}></uui-toggle>
+      </div>`,
+    );
   }
 
   #renderOptions(overview: TicTacOverview) {
     const changed = optionsAreChanged({ enabled: overview.enabled, projectId: overview.projectId }, { enabled: this._enabled, projectId: this._projectId });
-    const canEnable = overview.codeIsSet && this._projectId !== '';
-    const needs = overview.codeIsSet ? 'esattoDevOps_tictacEnabledNeedsProject' : 'esattoDevOps_tictacEnabledNeedsCode';
 
-    return html`<uui-box headline=${this.localize.term('esattoDevOps_tictacOptionsHeadline')}>
-      ${this.#renderCode(overview)}${this.#renderProject(overview)}
-      <umb-property-layout
-        label=${this.localize.term('esattoDevOps_tictacEnabledHeading')}
-        description=${canEnable ? '' : this.localize.term(needs)}>
-        <div slot="editor" class="row">
-          <uui-toggle
-            id="enabled"
-            label=${this.localize.term('esattoDevOps_tictacEnabledLabel')}
-            .checked=${this._enabled}
-            ?disabled=${this._working || !canEnable}
-            @change=${this.#onEnabledChange}></uui-toggle>
-        </div>
-      </umb-property-layout>
+    return html`<section class="panel" style="--accent: ${accentFor(0)}">
+      ${panelHeader(this.localize.term('esattoDevOps_tictacOptionsHeadline'))}
+      <div class="grid settings">${this.#renderCode(overview)}${this.#renderProject(overview)}${this.#renderEnabled(overview)}</div>
       <div class="actions">
         <uui-button
           id="save-options"
@@ -371,20 +393,22 @@ export class EsattoDevOpsTicTacViewElement extends UmbLitElement {
           ?disabled=${this._working || !changed}
           @click=${() => this.#saveOptions()}></uui-button>
       </div>
-    </uui-box>`;
+    </section>`;
   }
 
+  /** One activity as a card: the colour of its state on the left, the card and the activity, the state and the time on the right. */
   #renderRow(row: TicTacActivity) {
-    return html`<uui-table-row data-activity-id=${row.id} data-state=${row.state}>
-      <uui-table-cell class="card-cell"><span class="card-id">#${row.ticketId}</span> ${row.ticketTitle}</uui-table-cell>
-      <uui-table-cell>${row.name}</uui-table-cell>
-      <uui-table-cell>${row.projectName}</uui-table-cell>
-      <uui-table-cell>
-        <span class="chip" style="--h: ${stateHue(row.state)}">${this.localize.term(stateTextKey(row.state))}</span>
+    const hue = stateHue(row.state);
+
+    return html`<div class="log-item item" role="listitem" data-activity-id=${row.id} data-state=${row.state} style="--accent: ${hueAccent(hue)}">
+      <div class="log-main">
+        <div class="log-title"><span class="card-id">#${row.ticketId}</span> ${row.ticketTitle}</div>
+        <div class="log-meta">${row.name} · ${row.projectName}</div>
         ${row.error ? html`<div class="error-text">${row.error}</div>` : nothing}
-      </uui-table-cell>
-      <uui-table-cell class="time">${this.#time(row.changedUtc)}</uui-table-cell>
-      <uui-table-cell class="row-actions">
+      </div>
+      <div class="log-side">
+        <span class="chip" style="--h: ${hue}">${this.localize.term(stateTextKey(row.state))}</span>
+        <span class="time">${this.#time(row.changedUtc)}</span>
         ${canRetry(row)
           ? html`<uui-button
               class="retry"
@@ -394,28 +418,35 @@ export class EsattoDevOpsTicTacViewElement extends UmbLitElement {
               ?disabled=${this._working}
               @click=${() => this.#retry(row)}></uui-button>`
           : nothing}
-      </uui-table-cell>
-    </uui-table-row>`;
+      </div>
+    </div>`;
   }
 
   #renderActivities(overview: TicTacOverview) {
-    return html`<uui-box headline=${this.localize.term('esattoDevOps_tictacActivitiesHeadline')}>
+    const headline = this.localize.term('esattoDevOps_tictacActivitiesHeadline');
+
+    return html`<section class="panel" style="--accent: ${accentFor(3)}">
+      ${panelHeader(headline, overview.activities.length)}
       ${overview.activities.length === 0
         ? html`<p id="no-activities" class="muted">${this.localize.term('esattoDevOps_tictacNoActivities')}</p>`
-        : html`<div class="table-scroll">
-            <uui-table aria-label=${this.localize.term('esattoDevOps_tictacActivitiesHeadline')}>
-              <uui-table-head>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_tictacColumnCard')}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_tictacColumnActivity')}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_tictacColumnProject')}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_tictacColumnState')}</uui-table-head-cell>
-                <uui-table-head-cell>${this.localize.term('esattoDevOps_tictacColumnChanged')}</uui-table-head-cell>
-                <uui-table-head-cell></uui-table-head-cell>
-              </uui-table-head>
-              ${repeat(overview.activities, (row) => row.id, (row) => this.#renderRow(row))}
-            </uui-table>
-          </div>`}
-    </uui-box>`;
+        : html`<div class="log" role="list" aria-label=${headline}>${repeat(overview.activities, (row) => row.id, (row) => this.#renderRow(row))}</div>`}
+    </section>`;
+  }
+
+  /** The band at the top, as the Board's toolbar: what this tab is, and whether activities are made by themselves. */
+  #renderHero(overview: TicTacOverview) {
+    return html`<div class="hero" style="--accent: ${accentFor(1)}">
+      <span class="hero-icon" aria-hidden="true"><uui-icon name="icon-time"></uui-icon></span>
+      <div class="hero-text">
+        <h2 class="hero-title">${this.localize.term('esattoDevOps_tictacTab')}</h2>
+        <p class="hero-intro">${this.localize.term('esattoDevOps_tictacIntro')}</p>
+      </div>
+      <div class="hero-aside">
+        <span id="tictac-status" class=${overview.enabled ? 'pill ok' : 'pill off'}>
+          ${this.localize.term(overview.enabled ? 'esattoDevOps_tictacStatusOn' : 'esattoDevOps_tictacStatusOff')}
+        </span>
+      </div>
+    </div>`;
   }
 
   override render() {
@@ -428,145 +459,56 @@ export class EsattoDevOpsTicTacViewElement extends UmbLitElement {
         : html`<div class="state"><uui-loader aria-label=${this.localize.term('esattoDevOps_tictacLoading')}></uui-loader></div>`;
     }
 
-    return html`<p class="intro">${this.localize.term('esattoDevOps_tictacIntro')}</p>
-      ${this.#renderOptions(this._overview)}${this.#renderActivities(this._overview)}`;
+    return html`${this.#renderHero(this._overview)}${this.#renderOptions(this._overview)}${this.#renderActivities(this._overview)}`;
   }
 
-  static override styles = css`
-    :host {
-      display: flex;
-      flex-direction: column;
-      box-sizing: border-box;
-      height: 100%;
-      overflow: auto;
-      padding: var(--uui-size-layout-1);
-      gap: var(--uui-size-space-5);
-      background: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--uui-color-selected) 7%, var(--uui-color-background)) 0,
-        var(--uui-color-background) 320px
-      );
-    }
+  static override styles = [
+    sectionStyles,
+    css`
+      .settings {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+      }
 
-    .intro {
-      margin: 0;
-      max-width: 70ch;
-      color: var(--uui-color-text-alt);
-    }
+      .setting-editor {
+        margin-top: var(--uui-size-space-3);
+      }
 
-    .state {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--uui-size-space-4);
-      padding: var(--uui-size-layout-2);
-    }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--uui-size-space-3);
+        align-items: flex-start;
+      }
 
-    .stack {
-      display: flex;
-      flex-direction: column;
-      gap: var(--uui-size-space-3);
-      align-items: flex-start;
-    }
+      #code {
+        width: 420px;
+        max-width: 100%;
+      }
 
-    .row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--uui-size-space-3);
-    }
+      #project {
+        min-width: min(280px, 100%);
+      }
 
-    #code {
-      width: 420px;
-      max-width: 100%;
-    }
+      .actions {
+        display: flex;
+        justify-content: flex-end;
+        padding-top: var(--uui-size-space-4);
+      }
 
-    #project {
-      min-width: 280px;
-    }
+      .ok {
+        color: var(--uui-color-positive-standalone);
+        font-weight: 600;
+      }
 
-    .actions {
-      display: flex;
-      justify-content: flex-end;
-      padding-top: var(--uui-size-space-3);
-    }
+      .bad-text {
+        color: var(--uui-color-danger-standalone);
+      }
 
-    .muted {
-      margin: 0;
-      color: var(--uui-color-text-alt);
-    }
-
-    .ok {
-      color: var(--uui-color-positive-standalone);
-      font-weight: 600;
-    }
-
-    .bad-text {
-      color: var(--uui-color-danger-standalone);
-    }
-
-    .result {
-      padding: var(--uui-size-space-2) var(--uui-size-space-3);
-      border-radius: var(--uui-border-radius);
-      border: 1px solid transparent;
-      max-width: 70ch;
-      overflow-wrap: anywhere;
-    }
-
-    .result.ok {
-      font-weight: 400;
-      color: var(--uui-color-text);
-      background: color-mix(in srgb, var(--uui-color-positive) 14%, var(--uui-color-surface));
-      border-color: color-mix(in srgb, var(--uui-color-positive) 40%, transparent);
-    }
-
-    .result.bad {
-      color: var(--uui-color-text);
-      background: color-mix(in srgb, var(--uui-color-danger) 14%, var(--uui-color-surface));
-      border-color: color-mix(in srgb, var(--uui-color-danger) 40%, transparent);
-    }
-
-    .table-scroll {
-      overflow-x: auto;
-    }
-
-    uui-table-cell {
-      vertical-align: top;
-      overflow-wrap: anywhere;
-    }
-
-    .card-id {
-      color: var(--uui-color-text-alt);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .time {
-      white-space: nowrap;
-    }
-
-    /* the state chip: the same recipe as a card's status label */
-    .chip {
-      display: inline-block;
-      padding: 1px var(--uui-size-space-3);
-      border-radius: 999px;
-      font-size: var(--uui-type-small-size);
-      font-weight: 600;
-      border: 1px solid hsl(var(--h) 80% 50% / 35%);
-      background: hsl(var(--h) 80% 50% / 14%);
-      color: color-mix(in srgb, hsl(var(--h) 80% 48%) 45%, var(--uui-color-text));
-    }
-
-    .error-text {
-      margin-top: var(--uui-size-space-2);
-      color: var(--uui-color-danger-standalone);
-      font-size: var(--uui-type-small-size);
-    }
-
-    .row-actions {
-      white-space: nowrap;
-      text-align: right;
-    }
-  `;
+      .result {
+        max-width: 70ch;
+      }
+    `,
+  ];
 }
 
 export default EsattoDevOpsTicTacViewElement;

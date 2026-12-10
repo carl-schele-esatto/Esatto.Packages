@@ -1,7 +1,8 @@
 import { css as X, property as U, state as c, customElement as G, nothing as D, html as n, repeat as V } from "@umbraco-cms/backoffice/external/lit";
 import { umbConfirmModal as Y, UmbModalBaseElement as Et } from "@umbraco-cms/backoffice/modal";
 import { f as Ct, i as E, d as I, h as Lt, j as Pt, n as J, k as St, l as Ut, g as It, u as Mt, o as At, m as Nt } from "./notify.js";
-import { q as S, r as Rt, S as Kt, d as Ft, t as Bt, N, E as Ht, u as Wt, v as R, P as qt, a as Xt, w as Gt, h as Vt, x as Yt } from "./status.js";
+import { h as Rt } from "./board-style.js";
+import { n as S, k as Kt, S as Ft, d as Bt, o as Ht, N, E as Wt, q as qt, r as R, P as Xt, a as Gt, t as Vt, u as Yt } from "./status.js";
 import { UmbLitElement as at } from "@umbraco-cms/backoffice/lit-element";
 import { UmbPropertyEditorConfigCollection as Jt } from "@umbraco-cms/backoffice/property-editor";
 import "@umbraco-cms/backoffice/tiptap";
@@ -362,7 +363,7 @@ vt = async function() {
   if (t !== void 0)
     try {
       const [e, s, l] = await Promise.all([St(t), Ut(), It()]);
-      this._users = s, this._columns = l.columns.map((r) => ({ id: r.id, name: r.name })), this._knownTags = Rt(l), o(this, i, j).call(this, e);
+      this._users = s, this._columns = l.columns.map((r) => ({ id: r.id, name: r.name })), this._knownTags = Kt(l), o(this, i, j).call(this, e);
     } catch (e) {
       E(e) ? await o(this, i, O).call(this) : this._loadFailed = !0;
     }
@@ -512,7 +513,7 @@ zt = function() {
     t,
     (e) => e,
     (e, s) => n`<button type="button" role="option" class=${s === this._suggestion ? "active" : ""} aria-selected=${s === this._suggestion} @click=${() => o(this, i, x).call(this, e)}>
-          <span class="dot" style="--h: ${Vt(e)}"></span>${e}
+          <span class="dot" style="--h: ${Rt(e)}"></span>${e}
         </button>`
   )}
     </div>`;
@@ -521,16 +522,16 @@ wt = function(t, e) {
   const s = [
     { name: this.localize.term("esattoDevOps_unassigned"), value: "", selected: e.assigneeKey === null },
     ...this._users.map((a) => ({ name: a.name, value: a.key, selected: a.key === e.assigneeKey }))
-  ], l = Kt.map((a) => ({ name: this.localize.term(Ft(a)), value: a, selected: a === e.status })), r = Bt(e.status) ? l : [...l, { name: e.status, value: e.status, selected: !0 }], p = [
+  ], l = Ft.map((a) => ({ name: this.localize.term(Bt(a)), value: a, selected: a === e.status })), r = Ht(e.status) ? l : [...l, { name: e.status, value: e.status, selected: !0 }], p = [
     { name: this.localize.term("esattoDevOps_effortNone"), value: String(N), selected: e.effort === N },
-    ...Ht.map((a) => ({ name: String(a), value: String(a), selected: a === e.effort }))
+    ...Wt.map((a) => ({ name: String(a), value: String(a), selected: a === e.effort }))
   ];
-  e.effort !== N && !Wt(e.effort) && p.push({ name: String(e.effort), value: String(e.effort), selected: !0 });
+  e.effort !== N && !qt(e.effort) && p.push({ name: String(e.effort), value: String(e.effort), selected: !0 });
   const h = [
     { name: this.localize.term("esattoDevOps_priorityNone"), value: String(R), selected: e.priority === R },
-    ...qt.map((a) => ({ name: this.localize.term(Xt(a)), value: String(a), selected: a === e.priority }))
+    ...Xt.map((a) => ({ name: this.localize.term(Gt(a)), value: String(a), selected: a === e.priority }))
   ];
-  e.priority !== R && !Gt(e.priority) && h.push({ name: String(e.priority), value: String(e.priority), selected: !0 });
+  e.priority !== R && !Vt(e.priority) && h.push({ name: String(e.priority), value: String(e.priority), selected: !0 });
   const xt = this._columns.map((a) => ({ name: a.name, value: String(a.id), selected: a.id === t.columnId }));
   return n`
       ${this._error ? n`<uui-form-validation-message class="form-error" role="alert">${this._error}</uui-form-validation-message>` : D}
@@ -755,9 +756,9 @@ d([
 u = d([
   G("esatto-devops-ticket-modal")
 ], u);
-const ke = u;
+const ze = u;
 export {
   u as EsattoDevOpsTicketModalElement,
-  ke as default
+  ze as default
 };
 //# sourceMappingURL=devops-ticket-modal.js.map

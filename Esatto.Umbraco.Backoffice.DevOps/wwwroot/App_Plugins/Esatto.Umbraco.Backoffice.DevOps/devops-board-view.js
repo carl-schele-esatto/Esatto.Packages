@@ -1,10 +1,11 @@
 import { css as N, property as A, customElement as R, nothing as b, html as l, repeat as U, state as C } from "@umbraco-cms/backoffice/external/lit";
 import { UmbLitElement as V } from "@umbraco-cms/backoffice/lit-element";
 import { UmbModalToken as se, UMB_MODAL_MANAGER_CONTEXT as me } from "@umbraco-cms/backoffice/modal";
-import { c as ge, d as Z, m as be, g as _e, n as xe } from "./notify.js";
+import { c as ge, d as Z, m as be, g as xe, n as _e } from "./notify.js";
 import { A as we } from "./auto-refresh.js";
-import { s as ye, p as j, a as $e, b as ke, c as ze, d as Oe, e as Ee, h as ee, i as Ce, m as De, f as Ie, g as Me, l as te, j as Se, k as Pe, n as Te, o as We } from "./status.js";
-import { UmbSorterController as Ae } from "@umbraco-cms/backoffice/sorter";
+import { s as ye, p as j, a as $e, b as ke, c as ze, d as Oe, e as Ee, m as Ce, i as De, l as ee, f as Ie, g as Me, h as Se, j as Pe } from "./status.js";
+import { UmbSorterController as Te } from "@umbraco-cms/backoffice/sorter";
+import { h as te, i as We, a as Ae } from "./board-style.js";
 var Le = Object.defineProperty, Fe = Object.getOwnPropertyDescriptor, re = (e) => {
   throw TypeError(e);
 }, oe = (e, t, a, i) => {
@@ -47,11 +48,11 @@ let P = class extends V {
       </div>
       <div class="title">${e.title}</div>
       ${e.assigneeName ? l`<div class="assignee">
-            <span class="avatar" style="--h: ${ee(e.assigneeName)}" aria-hidden="true">${Ce(e.assigneeName)}</span>
+            <span class="avatar" style="--h: ${te(e.assigneeName)}" aria-hidden="true">${We(e.assigneeName)}</span>
             <span class="assignee-name">${e.assigneeName}</span>
           </div>` : b}
       ${e.tags.length > 0 ? l`<div class="tags">
-            ${U(e.tags, (t) => t, (t) => l`<span class="tag" style="--h: ${ee(t)}">${t}</span>`)}
+            ${U(e.tags, (t) => t, (t) => l`<span class="tag" style="--h: ${te(t)}">${t}</span>`)}
           </div>` : b}
     ` : b;
   }
@@ -242,28 +243,28 @@ var Be = Object.defineProperty, Ne = Object.getOwnPropertyDescriptor, ne = (e) =
   for (var s = i > 1 ? void 0 : i ? Ne(t, a) : t, d = e.length - 1, h; d >= 0; d--)
     (h = e[d]) && (s = (i ? h(t, a, s) : h(s)) || s);
   return i && s && Be(t, a, s), s;
-}, le = (e, t, a) => t.has(e) || ne("Cannot " + a), y = (e, t, a) => (le(e, t, "read from private field"), a ? a.call(e) : t.get(e)), ie = (e, t, a) => t.has(e) ? ne("Cannot add the same private member more than once") : t instanceof WeakSet ? t.add(e) : t.set(e, a), _ = (e, t, a) => (le(e, t, "access private method"), a), f, p, F, G, T;
+}, le = (e, t, a) => t.has(e) || ne("Cannot " + a), y = (e, t, a) => (le(e, t, "read from private field"), a ? a.call(e) : t.get(e)), ie = (e, t, a) => t.has(e) ? ne("Cannot add the same private member more than once") : t instanceof WeakSet ? t.add(e) : t.set(e, a), x = (e, t, a) => (le(e, t, "access private method"), a), f, p, F, G, T;
 const Re = "Esatto.DevOps.Board";
 let $ = class extends V {
   constructor() {
-    super(...arguments), ie(this, p), this.accent = 0, this.sortable = !0, ie(this, f, new Ae(this, {
+    super(...arguments), ie(this, p), this.accent = 0, this.sortable = !0, ie(this, f, new Te(this, {
       // Both sides as strings, so the sorter's identity checks never trip over number vs string.
       getUniqueOfElement: (e) => e.dataset.id,
       getUniqueOfModel: (e) => String(e.id),
       identifier: Re,
       itemSelector: "esatto-devops-card",
       containerSelector: ".cards",
-      onStart: ({ item: e }) => _(this, p, T).call(this, "card-drag-start", { ticketId: e.id }),
-      onChange: ({ model: e }) => _(this, p, G).call(this, e),
+      onStart: ({ item: e }) => x(this, p, T).call(this, "card-drag-start", { ticketId: e.id }),
+      onChange: ({ model: e }) => x(this, p, G).call(this, e),
       // The sorter's own insert and move take -1 ("below the last card") as "one before the end", so a card dropped at the bottom of a column
       // would land second to last. These two put it last (see insertAt and moveWithin).
-      performItemInsert: ({ item: e, newIndex: t }) => _(this, p, F).call(this, Ie(y(this, f).getModel(), e, t)),
-      performItemMove: ({ newIndex: e, oldIndex: t }) => _(this, p, F).call(this, De(y(this, f).getModel(), t, e)),
-      onEnd: ({ item: e }) => _(this, p, T).call(this, "card-drag-end", { ticketId: e.id })
+      performItemInsert: ({ item: e, newIndex: t }) => x(this, p, F).call(this, De(y(this, f).getModel(), e, t)),
+      performItemMove: ({ newIndex: e, oldIndex: t }) => x(this, p, F).call(this, Ce(y(this, f).getModel(), t, e)),
+      onEnd: ({ item: e }) => x(this, p, T).call(this, "card-drag-end", { ticketId: e.id })
     }));
   }
   willUpdate(e) {
-    e.has("accent") && this.style.setProperty("--accent", Me(this.accent)), e.has("column") && y(this, f).setModel(this.column?.cards ?? []), e.has("sortable") && (this.sortable ? y(this, f).enable() : y(this, f).disable());
+    e.has("accent") && this.style.setProperty("--accent", Ae(this.accent)), e.has("column") && y(this, f).setModel(this.column?.cards ?? []), e.has("sortable") && (this.sortable ? y(this, f).enable() : y(this, f).disable());
   }
   render() {
     const e = this.column;
@@ -287,10 +288,10 @@ let $ = class extends V {
 f = /* @__PURE__ */ new WeakMap();
 p = /* @__PURE__ */ new WeakSet();
 F = function(e) {
-  return y(this, f).setModel(e), _(this, p, G).call(this, e), !0;
+  return y(this, f).setModel(e), x(this, p, G).call(this, e), !0;
 };
 G = function(e) {
-  this.column && _(this, p, T).call(this, "cards-change", { columnId: this.column.id, cards: e });
+  this.column && x(this, p, T).call(this, "cards-change", { columnId: this.column.id, cards: e });
 };
 T = function(e, t) {
   this.dispatchEvent(new CustomEvent(e, { detail: t, bubbles: !0, composed: !0 }));
@@ -423,9 +424,9 @@ var Ge = Object.defineProperty, Ke = Object.getOwnPropertyDescriptor, ce = (e) =
   for (var s = i > 1 ? void 0 : i ? Ke(t, a) : t, d = e.length - 1, h; d >= 0; d--)
     (h = e[d]) && (s = (i ? h(t, a, s) : h(s)) || s);
   return i && s && Ge(t, a, s), s;
-}, K = (e, t, a) => t.has(e) || ce("Cannot " + a), n = (e, t, a) => (K(e, t, "read from private field"), a ? a.call(e) : t.get(e)), c = (e, t, a) => t.has(e) ? ce("Cannot add the same private member more than once") : t instanceof WeakSet ? t.add(e) : t.set(e, a), x = (e, t, a, i) => (K(e, t, "write to private field"), t.set(e, a), a), o = (e, t, a) => (K(e, t, "access private method"), a), q = (e, t, a, i) => ({
+}, K = (e, t, a) => t.has(e) || ce("Cannot " + a), n = (e, t, a) => (K(e, t, "read from private field"), a ? a.call(e) : t.get(e)), c = (e, t, a) => t.has(e) ? ce("Cannot add the same private member more than once") : t instanceof WeakSet ? t.add(e) : t.set(e, a), _ = (e, t, a, i) => (K(e, t, "write to private field"), t.set(e, a), a), o = (e, t, a) => (K(e, t, "access private method"), a), q = (e, t, a, i) => ({
   set _(s) {
-    x(e, t, s);
+    _(e, t, s);
   },
   get _() {
     return n(e, t, i);
@@ -459,8 +460,8 @@ let v = class extends V {
       }
     }), c(this, J, (e) => {
       if (!this._board) return;
-      const t = te(this._board, e.detail.ticketId);
-      t && x(this, m, { ticketId: e.detail.ticketId, before: this._board, from: t, ending: !1 });
+      const t = ee(this._board, e.detail.ticketId);
+      t && _(this, m, { ticketId: e.detail.ticketId, before: this._board, from: t, ending: !1 });
     }), c(this, Q, (e) => {
       if (!this._board) return;
       const { columnId: t, cards: a } = e.detail;
@@ -468,19 +469,19 @@ let v = class extends V {
     }), c(this, Y, async () => {
       const e = n(this, m);
       if (!e || e.ending) return;
-      e.ending = !0, await new Promise((i) => setTimeout(i)), x(this, m, void 0);
-      const t = this._board ? te(this._board, e.ticketId) : void 0;
+      e.ending = !0, await new Promise((i) => setTimeout(i)), _(this, m, void 0);
+      const t = this._board ? ee(this._board, e.ticketId) : void 0;
       if (!this._board || !t || t.columnId === e.from.columnId && t.index === e.from.index) {
         o(this, r, B).call(this);
         return;
       }
-      const a = Se(e.before, e.ticketId, t.columnId, t.index);
+      const a = Ie(e.before, e.ticketId, t.columnId, t.index);
       this._board = a, q(this, g)._++;
       try {
         const i = await be(e.ticketId, t.columnId, t.index);
-        Pe(a, i) || x(this, w, !0);
+        Me(a, i) || _(this, w, !0);
       } catch (i) {
-        this._board = e.before, x(this, w, !0), await o(this, r, W).call(this, Z(this.localize.term("esattoDevOps_moveFailed"), i));
+        this._board = e.before, _(this, w, !0), await o(this, r, W).call(this, Z(this.localize.term("esattoDevOps_moveFailed"), i));
       } finally {
         q(this, g)._--, n(this, g) === 0 && o(this, r, B).call(this);
       }
@@ -508,26 +509,26 @@ I = /* @__PURE__ */ new WeakMap();
 r = /* @__PURE__ */ new WeakSet();
 u = async function(e = !1, t = !1) {
   if (n(this, m) || n(this, g) > 0) {
-    x(this, w, !0);
+    _(this, w, !0);
     return;
   }
   const a = ++q(this, E)._;
   try {
-    const i = await _e();
+    const i = await xe();
     if (a !== n(this, E) || n(this, m) || n(this, g) > 0) return;
-    t && this._board && Te(this._board, i) || (this._board = i), this._loadFailed = !1;
+    t && this._board && Se(this._board, i) || (this._board = i), this._loadFailed = !1;
   } catch {
     if (a !== n(this, E)) return;
     this._board ? e || await o(this, r, W).call(this, this.localize.term("esattoDevOps_loadFailed")) : this._loadFailed = !0;
   }
 };
 B = function() {
-  n(this, w) && (x(this, w, !1), o(this, r, u).call(this, !0));
+  n(this, w) && (_(this, w, !1), o(this, r, u).call(this, !0));
 };
 M = /* @__PURE__ */ new WeakMap();
 S = /* @__PURE__ */ new WeakMap();
 W = function(e) {
-  return xe(this, "danger", e);
+  return _e(this, "danger", e);
 };
 H = async function(e, t) {
   const a = await this.getContext(me);
@@ -595,7 +596,7 @@ ve = function() {
 };
 fe = function(e) {
   if (e.columns.length === 0) return l`<p class="state">${this.localize.term("esattoDevOps_noColumns")}</p>`;
-  const t = this._query.trim() !== "", a = We(e, this._query);
+  const t = this._query.trim() !== "", a = Pe(e, this._query);
   return l`<div class="columns" @card-open=${(i) => o(this, r, de).call(this, i.detail.ticketId)}>
       ${U(
     a.columns,
@@ -630,6 +631,7 @@ v.styles = N`
 
     .toolbar {
       display: flex;
+      flex-wrap: wrap; /* a narrow window: the search keeps its width and the buttons go to the next line */
       align-items: center;
       gap: var(--uui-size-space-3);
       padding: var(--uui-size-space-3) var(--uui-size-space-4);
@@ -642,7 +644,7 @@ v.styles = N`
     }
 
     #search {
-      flex: 1;
+      flex: 1 1 220px;
       max-width: 420px;
     }
 
@@ -658,7 +660,8 @@ v.styles = N`
     .columns {
       display: grid;
       grid-auto-flow: column;
-      grid-auto-columns: minmax(280px, 1fr);
+      /* five columns fit from about 1350 px of window; with less (or more columns) the board scrolls sideways, with each column still readable */
+      grid-auto-columns: minmax(240px, 1fr);
       gap: var(--uui-size-space-5);
       align-items: stretch; /* every column is as tall as the tallest, so a card can be dropped anywhere in it */
       flex: 1;
@@ -672,6 +675,18 @@ v.styles = N`
       align-items: center;
       gap: var(--uui-size-space-3);
       padding: var(--uui-size-layout-2);
+    }
+
+    /* a narrower window: the same board with less air around it, so more of it is on the screen */
+    @media (max-width: 1100px) {
+      :host {
+        padding: var(--uui-size-space-5);
+        gap: var(--uui-size-space-4);
+      }
+
+      .columns {
+        gap: var(--uui-size-space-4);
+      }
     }
   `;
 k([
@@ -692,9 +707,9 @@ k([
 v = k([
   R("esatto-devops-board-view")
 ], v);
-const et = v;
+const tt = v;
 export {
   v as EsattoDevOpsBoardViewElement,
-  et as default
+  tt as default
 };
 //# sourceMappingURL=devops-board-view.js.map

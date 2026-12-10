@@ -42,7 +42,7 @@ Every email also has the card number and title, who did it and a link to the boa
 
 ## Recipients and rules
 
-- Per event: **on/off** and **a list of addresses**, at most 10. Typed one per line or separated by commas or semicolons; stored trimmed, case-insensitively de-duplicated.
+- Per event: **on/off** and **a list of addresses**, at most 10. Shown as **tags** with a cross each, with a box after them for the next one (as the tags of a card; Carl's change after the first version, which had a text area). An address becomes a tag on Enter, comma, semicolon, space or leaving the box, and a pasted list becomes one tag each; Backspace in the empty box takes the last tag away. A tag that cannot be an address is shown red (a hint only: the server's rule is the rule and names the address it refuses). An address still in the box when Save is clicked is saved too. Stored trimmed, case-insensitively de-duplicated.
 - An address must be a valid single address (`MailAddress` parse, no display name, no line breaks, at most 254 characters). Anything else is refused with `400 InvalidRecipient` and the row says which.
 - An event cannot be switched on without at least one address (`400 NoRecipients`), so the page never shows "on" for something that sends to nobody. Switching it off keeps the addresses.
 - One email per recipient (so addresses are not shown to each other and each has its own state).
