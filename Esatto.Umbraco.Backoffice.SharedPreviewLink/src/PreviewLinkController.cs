@@ -7,6 +7,9 @@ using Umbraco.Cms.Api.Management.Routing;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.Routing;
+#if NET11_0_OR_GREATER
+using Umbraco.Cms.Core.Security;
+#endif
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Services.Navigation;
 using Umbraco.Cms.Core.Web;
@@ -45,14 +48,24 @@ public sealed class PreviewLinkController : ManagementApiControllerBase
     private readonly IPublishedUrlProvider _urlProvider;
     private readonly IDocumentNavigationQueryService _navigation;
     private readonly IDocumentUrlService _documentUrlService;
+#if NET11_0_OR_GREATER
+    private readonly IBackOfficeSecurityAccessor _backOfficeSecurityAccessor;
+#endif
 
     public PreviewLinkController(
         IDataProtectionProvider dataProtectionProvider,
         IUmbracoContextAccessor umbracoContextAccessor,
         IPublishedUrlProvider urlProvider,
         IDocumentNavigationQueryService navigation,
-        IDocumentUrlService documentUrlService)
+        IDocumentUrlService documentUrlService
+#if NET11_0_OR_GREATER
+        , IBackOfficeSecurityAccessor backOfficeSecurityAccessor
+#endif
+        )
     {
+#if NET11_0_OR_GREATER
+        _backOfficeSecurityAccessor = backOfficeSecurityAccessor;
+#endif
         _protector = dataProtectionProvider
             .CreateProtector(ProtectorPurpose)
             .ToTimeLimitedDataProtector();
@@ -65,6 +78,7 @@ public sealed class PreviewLinkController : ManagementApiControllerBase
     [HttpPost]
     [ProducesResponseType(typeof(PreviewLinkResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public IActionResult Mint([FromBody] PreviewLinkRequest request)
@@ -118,8 +132,20 @@ public sealed class PreviewLinkController : ManagementApiControllerBase
         // authoritative path exactly, which binds a token to one page across every routing
         // config (culture-in-path, domains, home/root) without guesswork.
         var mintedPath = NormalizePath(new Uri(absoluteUrl).AbsolutePath);
+        //
+        // Umbraco 19 also records WHO made the link: drafts are only shown to a real backoffice user
+        // there, so the link borrows this editor's identity (and so their permissions) for the page.
+        // Umbraco 17/18 take the super user at view time; nothing is recorded.
+        Guid? editorKey = null;
+#if NET11_0_OR_GREATER
+        editorKey = _backOfficeSecurityAccessor.BackOfficeSecurity?.CurrentUser?.Key;
+        if (editorKey is null)
+        {
+            return Unauthorized(new { error = "A backoffice user is required to make a preview link" });
+        }
+#endif
         var token = _protector.Protect(
-            request.ContentKey.ToString("N") + "|" + mintedPath,
+            new ShareToken(request.ContentKey, mintedPath, editorKey).Format(),
             TokenLifetime);
 
         var separator = absoluteUrl.Contains('?') ? "&" : "?";

@@ -4,11 +4,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
-using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models.PublishedContent;
-using Umbraco.Cms.Core.Preview;
 using Umbraco.Cms.Core.PublishedCache;
-using Umbraco.Cms.Core.Routing;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Services.Navigation;
 using Umbraco.Cms.Core.Web;
@@ -20,8 +17,8 @@ public static class PreviewLinkMiddlewareExtension
 {
     /// <summary>
     /// Adds the preview-link middlewares to the request pipeline. Call BEFORE
-    /// <c>app.UseUmbraco()</c> so the <c>UMB_PREVIEW</c> cookie set by the
-    /// validation middleware affects Umbraco's content resolution, and so the
+    /// <c>app.UseUmbraco()</c> so the preview cookies set by the validation
+    /// middleware affect Umbraco's content resolution, and so the
     /// suppression middleware can wrap Umbraco's HTML response.
     /// </summary>
     /// <remarks>
@@ -43,8 +40,8 @@ public static class PreviewLinkMiddlewareExtension
 
 /// <summary>
 /// Validates shareable preview links minted by <see cref="PreviewLinkController"/>.
-/// Runs BEFORE Umbraco's pipeline so the <c>UMB_PREVIEW</c> cookie set here
-/// takes effect on the follow-up request's content resolution.
+/// Runs BEFORE Umbraco's pipeline so the preview cookies set here
+/// take effect on the follow-up request's content resolution.
 /// </summary>
 /// <remarks>
 /// Flow when <c>?preview-token=…</c> is present:
@@ -55,18 +52,19 @@ public static class PreviewLinkMiddlewareExtension
 ///   <item>Look up content by the unprotected GUID.</item>
 ///   <item>Compute canonical URL path for the content; if it doesn't match the
 ///   request path → 404 (token is hard-bound to one page).</item>
-///   <item>Mint an Umbraco preview token via <see cref="IPreviewTokenGenerator"/>
-///   using the super-user key as the identity (preview infrastructure needs SOME
-///   user identity).</item>
-///   <item>Set the <c>UMB_PREVIEW</c> cookie with <c>Path</c> scoped to the
-///   canonical page path + a 5-minute <c>MaxAge</c>. Cookie expires fast and
-///   doesn't send on unrelated URLs.</item>
+///   <item>Switch preview on for the follow-up request (<see cref="IPreviewActivation"/>): on Umbraco
+///   17/18 an Umbraco preview token for the super user in the <c>UMB_PREVIEW</c> cookie; on Umbraco 19
+///   the <c>UMB_PREVIEW</c> flag plus a grant cookie that makes the next request run as the editor who
+///   made the link. Both cookies have <c>Path</c> scoped to the canonical page path + a 5-minute
+///   <c>MaxAge</c>, so they expire fast and don't send on unrelated URLs.</item>
 ///   <item>302 redirect to the same URL minus the <c>preview-token</c> param so
-///   the browser sends the now-present cookie on the follow-up request.</item>
+///   the browser sends the now-present cookies on the follow-up request.</item>
 ///   <item>Umbraco renders the page in preview mode.</item>
 /// </list>
+/// The Umbraco-version-specific entry points (<c>InvokeAsync</c>) are in <c>PreviewLinkMiddleware.Versions.cs</c>;
+/// both run <see cref="InvokeCoreAsync"/>.
 /// </remarks>
-public class PreviewLinkMiddleware
+public partial class PreviewLinkMiddleware
 {
     public const string QueryParam = "preview-token";
     public const string ErrorItemsKey = "backoffice-preview-link-error";
@@ -95,44 +93,35 @@ public class PreviewLinkMiddleware
             .CreateProtector(PreviewLinkController.ProtectorPurpose)
             .ToTimeLimitedDataProtector();
         _logger = logger;
+        CreateVersionSpecificProtectors(dataProtectionProvider);
     }
 
-    public async Task InvokeAsync(
+    // Implemented only where the Umbraco version needs more than the link protector (Umbraco 19).
+    partial void CreateVersionSpecificProtectors(IDataProtectionProvider dataProtectionProvider);
+
+    private async Task InvokeCoreAsync(
         HttpContext context,
         IUmbracoContextFactory umbracoContextFactory,
-        IPublishedUrlProvider urlProvider,
-        IPreviewTokenGenerator previewTokenGenerator,
         IDocumentNavigationQueryService navigation,
-        IDocumentUrlService documentUrlService)
+        IDocumentUrlService documentUrlService,
+        IPreviewActivation activation)
     {
         if (!context.Request.Query.TryGetValue(QueryParam, out var tokenValues)
             || string.IsNullOrWhiteSpace(tokenValues.ToString()))
         {
-            await KeepVerifiablePreviewCookieAsync(context, previewTokenGenerator);
+            await activation.ApplyAsync(context);
             await _next(context);
             return;
         }
 
         var token = tokenValues.ToString();
 
-        Guid contentKey;
-        string? mintedPath = null;
+        ShareToken share;
         try
         {
-            var unprotected = _protector.Unprotect(token);
-            // Payload is "<contentKey:N>" (legacy) or "<contentKey:N>|<minted-path>"
-            // (1.0.4+). The embedded path is the authoritative URL the mint side computed
-            // in the full Umbraco context.
-            var sep = unprotected.IndexOf('|');
-            if (sep >= 0)
-            {
-                contentKey = Guid.ParseExact(unprotected.Substring(0, sep), "N");
-                mintedPath = unprotected.Substring(sep + 1);
-            }
-            else
-            {
-                contentKey = Guid.ParseExact(unprotected, "N");
-            }
+            // Payload: see ShareToken. The embedded path is the authoritative URL the mint
+            // side computed in the full Umbraco context.
+            share = ShareToken.Parse(_protector.Unprotect(token));
         }
         catch (System.Security.Cryptography.CryptographicException ex)
         {
@@ -158,6 +147,20 @@ public class PreviewLinkMiddleware
             await RenderErrorAsync(context, "invalid", StatusCodes.Status400BadRequest);
             return;
         }
+
+        if (!activation.Accepts(share))
+        {
+            // Umbraco 19: a link made before the upgrade names no editor to borrow an identity from.
+            _logger.LogWarning(
+                "[PreviewLink] The link for content {ContentKey} was made before Umbraco 19 and names no editor; "
+                + "make a new link.",
+                share.ContentKey);
+            await RenderErrorAsync(context, "expired", StatusCodes.Status410Gone);
+            return;
+        }
+
+        var contentKey = share.ContentKey;
+        var mintedPath = share.MintedPath;
 
         // Resolve the content. Middleware runs before UseUmbraco(), so create an explicit
         // UmbracoContext via the factory; dispose before handing off so Umbraco's pipeline
@@ -220,44 +223,24 @@ public class PreviewLinkMiddleware
             return;
         }
 
-        // Generate a preview token bound to the super user (any backoffice
-        // user works — Umbraco's preview pipeline just needs a verifiable
-        // identity attached to the cookie value).
-        var tokenAttempt = await previewTokenGenerator
-            .GenerateTokenAsync(Constants.Security.SuperUserKey);
-        if (tokenAttempt.Success && !string.IsNullOrEmpty(tokenAttempt.Result))
+        // Cookie Path scoped to the request path (the URL the recipient is on,
+        // and the target of the 302 below), trimmed of any trailing slash. This
+        // is correct regardless of culture/domain prefixing; the previously-used
+        // reconstructed path dropped the culture prefix and broke prefixed sites.
+        // RFC 6265 path matching: Path "/foo" is sent on "/foo" and "/foo/sub";
+        // a trailing slash ("/foo/") would NOT be sent on "/foo".
+        var cookiePath = rawRequestPath.TrimEnd('/');
+        if (cookiePath.Length == 0) cookiePath = "/";
+        var cookieOptions = new CookieOptions
         {
-            // Cookie Path scoped to the request path (the URL the recipient is on,
-            // and the target of the 302 below), trimmed of any trailing slash. This
-            // is correct regardless of culture/domain prefixing; the previously-used
-            // reconstructed path dropped the culture prefix and broke prefixed sites.
-            // RFC 6265 path matching: Path "/foo" is sent on "/foo" and "/foo/sub";
-            // a trailing slash ("/foo/") would NOT be sent on "/foo".
-            var cookiePath = rawRequestPath.TrimEnd('/');
-            if (cookiePath.Length == 0) cookiePath = "/";
-            var cookieOptions = new CookieOptions
-            {
-                Path = cookiePath,
-                HttpOnly = true,
-                Secure = context.Request.IsHttps,
-                SameSite = SameSiteMode.Lax,
-                MaxAge = TimeSpan.FromMinutes(5),
-            };
-            context.Response.Cookies.Append(
-                Constants.Web.PreviewCookieName,
-                tokenAttempt.Result,
-                cookieOptions);
+            Path = cookiePath,
+            HttpOnly = true,
+            Secure = context.Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            MaxAge = TimeSpan.FromMinutes(5),
+        };
 
-            // Marker cookie: hides the Umbraco preview badge for share-link
-            // recipients. PreviewBadgeSuppressionMiddleware reads this on the
-            // follow-up request. Mirrors the same Path + MaxAge as the preview
-            // cookie so it expires in lockstep.
-            context.Response.Cookies.Append(
-                MarkerCookieName,
-                "1",
-                cookieOptions);
-        }
-        else
+        if (!await activation.TryGrantAsync(context, share, cookieOptions))
         {
             await RenderErrorAsync(context, "invalid", StatusCodes.Status500InternalServerError);
             return;
@@ -279,60 +262,6 @@ public class PreviewLinkMiddleware
             query.Select(kv => new KeyValuePair<string, StringValues>(kv.Key, kv.Value)));
         var redirectUrl = context.Request.Path + redirectQuery;
         context.Response.Redirect(redirectUrl);
-    }
-
-    // On the redirected request the browser sends every matching UMB_PREVIEW: the share
-    // link's path-scoped cookie first, then any site-wide one left by the backoffice
-    // "Preview" button. ASP.NET Core keeps the LAST duplicate, so if that site-wide cookie
-    // is stale (e.g. minted under a previous DataProtection key ring) Umbraco fails to
-    // verify it, drops out of preview mode and renders the draft as a 404. Rewrite the
-    // Cookie header so only the first verifiable UMB_PREVIEW remains.
-    private static async Task KeepVerifiablePreviewCookieAsync(
-        HttpContext context,
-        IPreviewTokenGenerator previewTokenGenerator)
-    {
-        const string prefix = Constants.Web.PreviewCookieName + "=";
-
-        var pairs = context.Request.Headers.Cookie
-            .SelectMany(header => (header ?? string.Empty).Split(';'))
-            .Select(pair => pair.Trim())
-            .Where(pair => pair.Length > 0)
-            .ToList();
-        var previewPairs = pairs.Where(pair => pair.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-        if (previewPairs.Count < 2) return;
-
-        string? keep = null;
-        foreach (var pair in previewPairs)
-        {
-            var value = Uri.UnescapeDataString(pair.Substring(prefix.Length).Trim('"'));
-            if ((await previewTokenGenerator.VerifyAsync(value)).Success)
-            {
-                keep = pair;
-                break;
-            }
-        }
-
-        // None verifies: leave the header alone, Umbraco renders non-preview either way.
-        if (keep is null) return;
-
-        var rewritten = new List<string>(pairs.Count);
-        var kept = false;
-        foreach (var pair in pairs)
-        {
-            if (!pair.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                rewritten.Add(pair);
-            }
-            else if (!kept && pair == keep)
-            {
-                rewritten.Add(pair);
-                kept = true;
-            }
-        }
-
-        // RequestCookiesFeature re-parses when the Cookie header changes, so Umbraco's
-        // later Request.Cookies reads see the rewritten set.
-        context.Request.Headers.Cookie = string.Join("; ", rewritten);
     }
 
     private async Task RenderErrorAsync(

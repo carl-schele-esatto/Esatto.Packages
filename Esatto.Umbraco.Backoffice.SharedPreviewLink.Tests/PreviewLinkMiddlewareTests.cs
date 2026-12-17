@@ -1,3 +1,6 @@
+#if !NET11_0_OR_GREATER
+// The Umbraco 17/18 build of the middleware (IPreviewTokenGenerator); the Umbraco 19 build is covered by
+// SessionPreviewActivationTests and PreviewLinkMiddlewareSessionTests.
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -145,14 +148,4 @@ public class PreviewLinkMiddlewareTests
         await generator.DidNotReceive().VerifyAsync(Arg.Any<string>());
     }
 }
-
-// Minimal RequestDelegate that records whether it ran.
-internal sealed class RequestDelegateProbe
-{
-    public bool WasCalled { get; private set; }
-    public Task Invoke(HttpContext context)
-    {
-        WasCalled = true;
-        return Task.CompletedTask;
-    }
-}
+#endif

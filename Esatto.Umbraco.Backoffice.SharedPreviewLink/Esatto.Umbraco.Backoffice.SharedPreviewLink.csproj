@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- One package, two builds. Umbraco 19 targets net11.0 only and removed IPreviewTokenGenerator, so it needs
+         its own build (see IPreviewActivation); NuGet hands each site the one that matches its framework.
+         net10.0 = Umbraco 17 and 18, net11.0 = Umbraco 19. -->
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>true</IsPackable>
@@ -26,7 +29,7 @@
   <PropertyGroup Label="NuGet">
     <PackageId>Esatto.Umbraco.Backoffice.SharedPreviewLink</PackageId>
     <Authors>Carl Schéle</Authors>
-    <Description>Shareable preview links for Umbraco 17. Editors mint a tokenized URL via a workspace-action button; recipients open the URL externally and see the current draft (no backoffice login). Tokens are 7-day data-protected; recipient cookie scopes preview to the specific page for 5 minutes.</Description>
+    <Description>Shareable preview links for Umbraco 17, 18 and 19. Editors mint a tokenized URL via a workspace-action button; recipients open the URL externally and see the current draft (no backoffice login). Tokens are 7-day data-protected; recipient cookie scopes preview to the specific page for 5 minutes.</Description>
     <PackageTags>umbraco;umbraco-marketplace;backoffice;preview;preview-link;share-preview;draft</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -50,25 +53,43 @@
     <!-- ASP.NET Core framework: provides Controller, Middleware infrastructure,
          DataProtection, etc. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-
-    <!-- Umbraco.Cms.Core: IUmbracoContextAccessor, IPreviewTokenGenerator,
-         IPublishedUrlProvider, IDocumentNavigationQueryService, constants. -->
-    <PackageReference Include="Umbraco.Cms.Core" Version="17.0.0" />
-
-    <!-- Umbraco.Cms.Api.Management: ManagementApiControllerBase,
-         VersionedApiBackOfficeRoute, AuthorizationPolicies. -->
-    <PackageReference Include="Umbraco.Cms.Api.Management" Version="17.0.0" />
-
-    <!-- Umbraco.Cms.Web.Common: AuthorizationPolicies.SectionAccessContent. -->
-    <PackageReference Include="Umbraco.Cms.Web.Common" Version="17.0.0" />
   </ItemGroup>
 
-  <ItemGroup Label="Security overrides">
+  <!-- Umbraco.Cms.Core: IUmbracoContextAccessor, IPreviewTokenGenerator (17/18) / IPreviewSessionService (19),
+       IPublishedUrlProvider, IDocumentNavigationQueryService, constants.
+       Umbraco.Cms.Api.Management: ManagementApiControllerBase, VersionedApiBackOfficeRoute, AuthorizationPolicies.
+       Umbraco.Cms.Web.Common: AuthorizationPolicies.SectionAccessContent.
+       Minimum versions with a ceiling: each build is only claimed for the Umbraco majors it is built and tested
+       against (the Marketplace reads the compatible Umbraco version off these ranges). -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'" Label="Umbraco 17 and 18">
+    <PackageReference Include="Umbraco.Cms.Core" Version="[17.0.0,19.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Api.Management" Version="[17.0.0,19.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Web.Common" Version="[17.0.0,19.0.0)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'" Label="Umbraco 19">
+    <PackageReference Include="Umbraco.Cms.Core" Version="[19.0.0,20.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Api.Management" Version="[19.0.0,20.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Web.Common" Version="[19.0.0,20.0.0)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'" Label="Security overrides (Umbraco 19)">
+    <!-- Microsoft.Bcl.Cryptography 10.0.2 comes in through Umbraco 19: DoS, CVE-2026-128145 (GHSA-jhxf-6qff-p2jg),
+         fixed 11.0.1. Drop once Umbraco bumps its own dependency past it. The 17/18 pins below are not needed
+         here: Umbraco 19's graph is already past them. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <!-- MessagePack (via HybridCache): nested arrays can blow past buffer limits (GHSA-qhrr-8q5h-9q3h), fixed 3.1.9;
+         3.1.12 like the Seo package. -->
+    <PackageReference Include="MessagePack" Version="3.1.12" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'" Label="Security overrides">
     <!-- Patched floors for high-severity vulnerabilities (NU1903) that Umbraco 17 pulls in
          transitively. Drop each once Umbraco bumps its own dependency past them.
-         - MessagePack 3.1.4 (via HybridCache): LZ4 decompression OOB read (GHSA-hv8m-jj95-wg3x), fixed 3.1.7.
+         - MessagePack 3.1.4 (via HybridCache): LZ4 decompression OOB read (GHSA-hv8m-jj95-wg3x), fixed 3.1.7;
+           nested arrays can blow past buffer limits (GHSA-qhrr-8q5h-9q3h), fixed 3.1.9; 3.1.12 like the Seo package.
          - Microsoft.OpenApi 2.3.0 (via Api.Management -> Swashbuckle): circular-ref stack overflow (GHSA-v5pm-xwqc-g5wc), fixed 2.7.5. -->
-    <PackageReference Include="MessagePack" Version="3.1.7" />
+    <PackageReference Include="MessagePack" Version="3.1.12" />
     <!-- Same transitive graph, moderate/high advisories (NU1902/NU1903):
          - MailKit 4.14.0: STARTTLS response injection (GHSA-9j88-vvj5-vhgr), fixed 4.16.0.
          - MimeKit 4.14.0: CRLF injection in quoted local-part (GHSA-g7hc-96xr-gvvx), fixed 4.15.1;

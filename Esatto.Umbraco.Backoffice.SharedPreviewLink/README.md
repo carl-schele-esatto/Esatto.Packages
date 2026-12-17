@@ -1,6 +1,6 @@
 # Esatto.Umbraco.Backoffice.SharedPreviewLink
 
-Shareable preview links for Umbraco 17.
+Shareable preview links for Umbraco 17, 18 and 19.
 
 Editors click **Share preview** in any document workspace; a tokenized URL is minted; recipients open the link in any browser (no backoffice login) and see the current draft for that exact page.
 
@@ -69,14 +69,24 @@ Razor view discovery checks the consumer's project first, then referenced assemb
 
 The mint endpoint requires `SectionAccessContent` (any backoffice user with Content access can mint links). The verify middleware is anonymous because the token IS the authentication — the data-protection signature is what proves a recipient was authorized.
 
+## Umbraco 19
+
+Umbraco 19 removed the preview token this package used to open a draft for someone without a login. Preview there needs a real backoffice user on the request, so on Umbraco 19 a link works differently:
+
+- **A link borrows the identity of the editor who made it**, for the one page it is bound to, and nothing else. Umbraco then applies that editor's own permissions (section access, start nodes, browse permission), so **a link never shows more than the editor who made it could see**. Before, every link ran as the super user. If the editor cannot see a page's draft, the link shows the published page.
+- **The borrowed identity is narrow**: only for `GET`/`HEAD` of the exact page the link is for (not a sub-path), only while a short-lived (5 minute) protected cookie is valid, and only while the editor is still approved and not locked out. The cookie has its own DataProtection purpose, so a link token cannot be used as one. Responses get `Cache-Control: no-store, private` so a draft is never cached.
+- **Links made before upgrading to Umbraco 19 stop working** ("expired" page) and need to be made again: they do not say who made them.
+- Nothing changes in how you wire it: `app.UsePreviewLink();` before `app.UseUmbraco();`, and persistent DataProtection keys (above).
+
 ## Compatibility
 
 | Umbraco | Status |
 |---------|--------|
 | 17.x    | Verified |
 | 18.x    | Verified |
+| 19.x    | Verified (see below) |
 
-Depends on `Umbraco.Cms.Core`, `Umbraco.Cms.Api.Management`, and `Umbraco.Cms.Web.Common` — all 17.x.
+Depends on `Umbraco.Cms.Core`, `Umbraco.Cms.Api.Management`, and `Umbraco.Cms.Web.Common`: 17.x or 18.x for the `net10.0` build, 19.x for the `net11.0` build (NuGet picks the one that matches your site).
 
 ## License
 
