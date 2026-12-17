@@ -1,7 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- One package, two builds. Umbraco 19 targets net11.0 only, and AsyncMigrationBase.AddColumn now returns bool
+         instead of void: a build made for 18 throws MissingMethodException on 19 when the migrations run (on a fresh
+         database the plan stops at add-scheduled-task-properties-column). The source is the same for both; only the
+         binary differs. NuGet hands each site the build that matches its framework.
+         net10.0 = Umbraco 18, net11.0 = Umbraco 19. -->
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>true</IsPackable>
@@ -17,7 +22,7 @@
   <PropertyGroup Label="NuGet">
     <PackageId>Esatto.Umbraco.Backoffice.ScheduledTasks</PackageId>
     <Authors>Carl Schéle</Authors>
-    <Description>Backoffice GUI for Umbraco 18's scheduled background jobs. A Settings-section dashboard lists every recurring (IRecurringBackgroundJob) and distributed (IDistributedBackgroundJob) task — Umbraco's own and yours — with its schedule, status, last and next run. Editors can run a task now, pause and resume it, change its schedule (an interval, or calendar times such as every Monday at 07:00, the 1st of every month, a date every year, or cron, in their time zone), set the task's own properties with Umbraco's property editors (e.g. a content-tree picker for the page a clean-up job works below), stop a running task, set retries and a time limit, and inspect every server's runs (saved in the database) with error details and the log lines each run wrote. A change log records who changed what, settings move between environments with export/import, and the UI is in English and Swedish. Works with existing jobs unchanged.</Description>
+    <Description>Backoffice GUI for Umbraco 18 and 19's scheduled background jobs. A Settings-section dashboard lists every recurring (IRecurringBackgroundJob) and distributed (IDistributedBackgroundJob) task — Umbraco's own and yours — with its schedule, status, last and next run. Editors can run a task now, pause and resume it, change its schedule (an interval, or calendar times such as every Monday at 07:00, the 1st of every month, a date every year, or cron, in their time zone), set the task's own properties with Umbraco's property editors (e.g. a content-tree picker for the page a clean-up job works below), stop a running task, set retries and a time limit, and inspect every server's runs (saved in the database) with error details and the log lines each run wrote. A change log records who changed what, settings move between environments with export/import, and the UI is in English and Swedish. Works with existing jobs unchanged.</Description>
     <PackageTags>umbraco;umbraco-marketplace;backoffice;scheduled-tasks;background-jobs;scheduling;recurring-jobs;cron;retries;hangfire-alternative</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -41,15 +46,34 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <!-- 18.0.0 is the floor. The package subclasses RecurringBackgroundJobHostedService (TimeProvider
-         constructor, IgnoredDelay, cancellable RunJobAsync) and targets Umbraco 18 only. -->
-    <PackageReference Include="Umbraco.Cms.Core" Version="18.0.0" />
-    <PackageReference Include="Umbraco.Cms.Infrastructure" Version="18.0.0" />
-    <PackageReference Include="Umbraco.Cms.Api.Management" Version="18.0.0" />
-    <PackageReference Include="Umbraco.Cms.Web.Common" Version="18.0.0" />
   </ItemGroup>
 
-  <ItemGroup Label="Security overrides">
+  <!-- The package subclasses RecurringBackgroundJobHostedService (TimeProvider constructor, IgnoredDelay, cancellable
+       RunJobAsync) and migrates with AsyncMigrationBase. Minimum versions with a ceiling: each build is only claimed for
+       the Umbraco major it is built and tested against (the Marketplace reads the compatible Umbraco version off these
+       ranges). 18.0.0 and 19.0.0 are the floors. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'" Label="Umbraco 18">
+    <PackageReference Include="Umbraco.Cms.Core" Version="[18.0.0,19.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Infrastructure" Version="[18.0.0,19.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Api.Management" Version="[18.0.0,19.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Web.Common" Version="[18.0.0,19.0.0)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'" Label="Umbraco 19">
+    <PackageReference Include="Umbraco.Cms.Core" Version="[19.0.0,20.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Infrastructure" Version="[19.0.0,20.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Api.Management" Version="[19.0.0,20.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Web.Common" Version="[19.0.0,20.0.0)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'" Label="Security overrides (Umbraco 19)">
+    <!-- Microsoft.Bcl.Cryptography 10.0.2 comes in through Umbraco 19: DoS, CVE-2026-128145 (GHSA-jhxf-6qff-p2jg),
+         fixed 11.0.1. Drop once Umbraco bumps its own dependency past it. The 18 pins below are not needed here:
+         Umbraco 19's graph is already past them. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'" Label="Security overrides (Umbraco 18)">
     <!-- These pin patched floors for high-severity vulnerabilities (NU1903) that Umbraco 18.0 pulls in
          transitively. Drop each once Umbraco bumps its own dependency past them.
          - Microsoft.OpenApi 2.0.0 (via Api.Management -> Swashbuckle): circular-ref stack overflow (GHSA-v5pm-xwqc-g5wc), fixed 2.7.5.

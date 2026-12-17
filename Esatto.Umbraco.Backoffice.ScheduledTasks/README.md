@@ -1,6 +1,6 @@
 # Esatto.Umbraco.Backoffice.ScheduledTasks
 
-A backoffice GUI for Umbraco 18's [scheduled background jobs](https://docs.umbraco.com/umbraco-cms/extend-your-project/server-side-extensions/scheduling).
+A backoffice GUI for the [scheduled background jobs](https://docs.umbraco.com/umbraco-cms/extend-your-project/server-side-extensions/scheduling) of Umbraco 18 and 19.
 A Settings-section dashboard lists every recurring and distributed task (Umbraco's own and your site's) and lets you manage them:
 
 - **See** each task's schedule, status, last run (outcome, duration, error) and next run
@@ -532,8 +532,11 @@ All endpoints require `AuthorizationPolicies.SectionAccessSettings`.
 
 | Umbraco | Status |
 |---------|--------|
+| 19.x    | Verified (19.0.0) |
 | 18.x    | Verified (18.2.1) |
-| 17.x    | Not supported (the package targets Umbraco 18) |
+| 17.x    | Not supported (the package targets Umbraco 18 and 19) |
+
+Depends on `Umbraco.Cms.Core`, `Umbraco.Cms.Infrastructure`, `Umbraco.Cms.Api.Management` and `Umbraco.Cms.Web.Common`: 18.x for the `net10.0` build, 19.x for the `net11.0` build (NuGet picks the one that matches your site). The two builds are separate because Umbraco 19 changed the signature of a migration method the package calls, so a build made for 18 fails with `MissingMethodException` on 19.
 
 ## License
 
