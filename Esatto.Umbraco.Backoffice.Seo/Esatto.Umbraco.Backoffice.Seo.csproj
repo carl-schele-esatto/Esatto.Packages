@@ -47,9 +47,12 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- Api.Management: controller base + versioned route, and the Umbraco dependency the Marketplace
-         detects. Web.Common: authorization policies. Min versions; resolve to the consumer's. -->
-    <PackageReference Include="Umbraco.Cms.Api.Management" Version="18.0.0" />
-    <PackageReference Include="Umbraco.Cms.Web.Common" Version="18.0.0" />
+         detects. Web.Common: authorization policies. One build serves Umbraco 18 and 19 (the scan job derives
+         from RecurringBackgroundJobBase, which has the same shape in both), so the range is 18.x to 19.x: a
+         minimum that resolves to the consumer's version, and a ceiling so the Marketplace does not claim
+         a major that has not been tried. -->
+    <PackageReference Include="Umbraco.Cms.Api.Management" Version="[18.0.0,20.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Web.Common" Version="[18.0.0,20.0.0)" />
     <!-- HTML parsing of the scanned pages (MIT). -->
     <PackageReference Include="AngleSharp" Version="1.5.2" />
   </ItemGroup>

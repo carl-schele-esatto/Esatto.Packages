@@ -1,6 +1,6 @@
 # Esatto.Umbraco.Backoffice.Seo
 
-SEO Health for Umbraco 18: a dashboard that scans every published page of your site, in every language, and tells editors and developers what to fix first to be found in search engines.
+SEO Health for Umbraco 18 and 19: a dashboard that scans every published page of your site, in every language, and tells editors and developers what to fix first to be found in search engines.
 
 ## What it does
 
