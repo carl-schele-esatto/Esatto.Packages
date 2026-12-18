@@ -123,7 +123,7 @@ jobs:
           ref: ${{ inputs.branch_head != '' && inputs.branch_head || env.BASE_BRANCH }}
           persist-credentials: false
 
-      # The writer builds nothing and runs nothing, so it has no .NET and no package feed (and no feed token). The review job builds the change.
+      # The writer builds nothing and runs nothing, so it has no .NET and no restore. The review job builds the change.
       - name: Get what the reviewer found in round one
         if: ${{ inputs.findings_artifact != '' }}
         uses: actions/download-artifact@v4
@@ -403,7 +403,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: read
     steps:
       - name: Take the kit from main
         uses: actions/checkout@v4
@@ -445,10 +444,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore
-        uses: ./.github/actions/restore
-        with:
-          solution: ${{ env.SOLUTION }}
-          feed-token: ${{ github.token }}
+        run: dotnet restore "$SOLUTION"
 
       # What the reviewer is given to read is made here, by ordinary steps, so that the reviewer itself needs no network and no tools of its own.
       - name: Build the change, and fetch the brief and the diff

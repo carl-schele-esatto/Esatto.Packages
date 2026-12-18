@@ -64,7 +64,6 @@ own copy. `.github/**` and `devops/**` are on the deny list of the hard rules, s
 | `workflows/pr-check.yml` | `.github/workflows/` | the check every pull request into `main` must pass |
 | `workflows/test-rebuild.yml` | `.github/workflows/` | rebuild and deploy Test (C4) |
 | `workflows/deploy-live.yml` | `.github/workflows/` | deploy `main` to Live (C5), ported from the Azure pipeline |
-| `actions/restore/` | `.github/actions/restore/` | `dotnet restore` with the Esatto feed, leaving no credential behind |
 | `scripts/*.mjs` (not `scripts/test/`) | `.github/agent/scripts/` | `hard-rules`, `build-test-branch`, `smoke-check`, `results`, `agent-text`, `check-inputs`, `assemble-test-result`, `live-changed` |
 | `prompts/writer.md`, `reviewer.md` | `.github/agent/prompts/` | the two prompts |
 | `claude-settings.json` | `.github/agent/` | what Claude Code may do: read the work, edit what the rules allow, nothing else (generated from the rules) |
@@ -77,9 +76,8 @@ Not copied: `results.schema.json` and `results.examples.json` (the contract, kep
 ```bash
 KIT=/path/to/Esatto.Packages/Esatto.Umbraco.Backoffice.DevOps/AgentKit   # the package is not published yet: install from its repository
 cd /path/to/the/site/repository
-mkdir -p .github/workflows .github/actions .github/agent/scripts
+mkdir -p .github/workflows .github/agent/scripts
 for workflow in agent agent-round pr-check test-rebuild; do cp "$KIT/workflows/$workflow.yml" .github/workflows/; done
-cp -r "$KIT"/actions/restore .github/actions/
 cp "$KIT"/scripts/*.mjs .github/agent/scripts/
 cp -r "$KIT"/prompts .github/agent/
 cp "$KIT"/claude-settings.json "$KIT"/default-rules.json "$KIT"/review-output.schema.json .github/agent/
@@ -89,17 +87,17 @@ cp "$KIT"/claude-settings.json "$KIT"/default-rules.json "$KIT"/review-output.sc
 proven (SPIKES.md, "After the spikes"), and only on your say-so. Until then the Azure pipeline is the way to Live. `agent.yml` and `test-rebuild.yml` start only when the
 board starts them, and `pr-check.yml` only checks.
 
-The paths are fixed: the workflows read `.github/agent/...`, `./.github/actions/restore` and `./.github/workflows/agent-round.yml`.
+The paths are fixed: the workflows read `.github/agent/...` and `./.github/workflows/agent-round.yml`.
 
 ## What the site's repository has to have
 
 The kit is general; these are the site's own, and the workflows need them:
 
 - `Lindahls.slnx`, or the site's solution: set `SOLUTION` (and `SITE_DIR`, the folder of the web project) in the `env:` block at the top of each workflow.
-- `NuGet.config` at the root, with the Esatto feed as a source named **`esatto`** (the restore action fills in the credential for that name).
-- **A package Umbraco Cloud can restore.** The runner restores from the private feed, but the artifact sent to Cloud is the *sources*, and Cloud builds them itself
-  (`-NoBuildAndRestore $false`). Cloud has no credential for a private GitHub Packages feed, and the site's `NuGet.config` says Cloud can only restore from nuget.org. So the package has to
-  reach Cloud some other way: publish it to nuget.org, keep a local feed in the repository, or send a built artifact (`-NoBuildAndRestore $true`, packing the publish output). Decide this before spike 2.
+- **The package from nuget.org.** `Esatto.Umbraco.Backoffice.DevOps` is a `PackageReference` of the site's project (its version in `Directory.Packages.props`), and the `NuGet.config` at the root maps
+  `Esatto.Umbraco.Backoffice.*` to nuget.org. The runner (`dotnet restore`) and Umbraco Cloud restore it from there, with no credential: the artifact sent to Cloud is the *sources*, and Cloud
+  builds them itself (`-NoBuildAndRestore $false`). A private feed would not do: Cloud has no credential for a private GitHub Packages feed, and the site's `NuGet.config` says Cloud can only
+  restore from nuget.org. The package is public, like its siblings (its source is in the public `Esatto.Packages` repository); the kit and the board's data are not in it.
 - `RazorCompileOnBuild` is `false` in the site's project, so a build on the runner does **not** compile the views (they are compiled when the site starts). A green build says little about a `.cshtml`.
 - `cloud.zipignore`, `cloud.gitignore`, and `devops/write-build-info.mjs` + `devops/powershell/*.ps1` (Umbraco Cloud's scripts, as the Azure pipeline used them).
 - `PROJECT_ID` (the Umbraco Cloud project) in `test-rebuild.yml` and `deploy-live.yml`, and `TARGET_ENVIRONMENT_ALIAS: live` in `deploy-live.yml`.

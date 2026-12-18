@@ -33,8 +33,6 @@ const constant = (name) => {
 const FILES = ['agent', 'agent-round', 'pr-check', 'test-rebuild', 'deploy-live'];
 const raw = Object.fromEntries(FILES.map((name) => [name, read('workflows', `${name}.yml`)]));
 const workflows = Object.fromEntries(FILES.map((name) => [name, yaml.load(raw[name])]));
-const restoreRaw = read('actions', 'restore', 'action.yml');
-const restore = yaml.load(restoreRaw);
 
 // ---- reading the workflows ---------------------------------------------------------------------------------------------------------------
 
@@ -57,10 +55,11 @@ const usesLines = FILES.flatMap((name) =>
 );
 
 describe('the files are what they say', () => {
-  it('has the five workflows and the restore action, and parses them all', () => {
+  it('has the five workflows and nothing to install beside them, and parses them all', () => {
     assert.deepEqual(readdirSync(join(kit, 'workflows')).sort(), FILES.map((name) => `${name}.yml`).sort());
     for (const name of FILES) assert.equal(typeof workflows[name], 'object', `${name}.yml did not parse to a workflow`);
-    assert.equal(restore.runs.using, 'composite');
+    // the package comes from nuget.org, so there is no action to restore with a credential: a plain `dotnet restore` does it
+    assert.ok(!existsSync(join(kit, 'actions')), 'the kit has an actions folder');
   });
 
   it('names each workflow after its file, so that the site and the people reading Actions find the same thing', () => {
@@ -272,7 +271,7 @@ describe('what each part of the work may hold (the design)', () => {
       assert.equal(appTokenStepIndex(job), -1, `${id} makes an App token`);
       assert.ok(!secretsIn(job).includes('AGENT_APP_PRIVATE_KEY'), `${id} sees the App's key`);
       assert.ok(!secretsIn(job).includes('UMBRACO_CLOUD_API_KEY'), `${id} sees the Cloud key`);
-      assert.deepEqual(job.permissions, id === 'write' ? { contents: 'read' } : { contents: 'read', packages: 'read' });
+      assert.deepEqual(job.permissions, { contents: 'read' });
       assert.ok(!/\bgit push\b|\bgh (pr|api)\b|results\.mjs post/.test(textOf(job)), `${id} can push or post`);
     }
   });
@@ -635,11 +634,8 @@ describe('the scripts that are called', () => {
 });
 
 describe('the shell in the workflows', () => {
-  const SECRET_NAMES = ['TOKEN', 'APP_TOKEN', 'RESULT_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'FEED_TOKEN', 'UMBRACO_CLOUD_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'];
-  const everyScript = [
-    ...scripts.map((one) => ({ ...one, where: label(one) })),
-    ...restore.runs.steps.map((step, index) => ({ file: 'restore', jobId: '', step, index, job: {}, where: `restore action, step ${index + 1}` })),
-  ];
+  const SECRET_NAMES = ['TOKEN', 'APP_TOKEN', 'RESULT_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'UMBRACO_CLOUD_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'];
+  const everyScript = scripts.map((one) => ({ ...one, where: label(one) }));
 
   it('prints what a model said in a line of the log only through the kit\'s own reader, which makes it one plain line', () => {
     // A reason has newlines in it when a model puts them there, and a line that starts with :: is a command to the runner.
@@ -809,7 +805,7 @@ describe('the references between the parts of a workflow (what actionlint would 
 
 describe('the actions used', () => {
   it('are local, from GitHub itself with a major version, or pinned to a commit', () => {
-    assert.ok(usesLines.length >= 50, `${usesLines.length} uses lines`);
+    assert.ok(usesLines.length >= 46, `${usesLines.length} uses lines`);
     for (const { file, uses } of usesLines) {
       if (uses.startsWith('./')) continue;
       assert.match(uses, /^[\w.-]+\/[\w.-]+(?:\/[\w./-]+)?@(v\d+|[0-9a-f]{40})$/, `${file}.yml: ${uses}`);
@@ -819,7 +815,7 @@ describe('the actions used', () => {
   it('that are local are in the kit', () => {
     for (const { uses } of usesLines.filter(({ uses }) => uses.startsWith('./'))) {
       const path = uses.replace('./.github/', '');
-      assert.ok(existsSync(join(kit, path.startsWith('actions') ? join(path, 'action.yml') : path)), uses);
+      assert.ok(existsSync(join(kit, path)), uses);
     }
   });
 
@@ -849,15 +845,23 @@ describe('the actions used', () => {
     }
   });
 
-  it('are the right ones to call from steps that have to see what the action leaves behind (the restore action)', () => {
-    const inputs = Object.keys(restore.inputs);
-    for (const one of ALL_STEPS.filter(({ step }) => step.uses === './.github/actions/restore')) {
-      for (const name of Object.keys(one.step.with)) assert.ok(inputs.includes(name), `${label(one)}: ${name}`);
-      assert.equal(one.step.with['feed-token'], '${{ github.token }}', 'the feed is read with the job\'s own read-only token');
-      assert.ok(one.job.permissions.packages === 'read', label(one));
+  it('restore with a plain dotnet restore, from nuget.org: no local action, no feed credential, no permission to read packages', () => {
+    assert.ok(!ALL_STEPS.some(({ step }) => step.uses?.startsWith('./.github/actions/')), 'a step calls a local action');
+    for (const name of FILES) assert.ok(!('packages' in (workflows[name].permissions ?? {})), `${name}.yml asks for packages at the top`);
+    for (const { file, id, job } of ALL_JOBS) assert.ok(!('packages' in (job.permissions ?? {})), `${file}.yml, job ${id} asks to read packages`);
+    const restores = scripts.filter(({ step }) => /\bdotnet restore\b/.test(step.run));
+    assert.equal(restores.length, 4);
+    for (const one of restores) assert.deepEqual(statements(one.step.run), ['dotnet restore "$SOLUTION"'], label(one));
+    // a job that builds with --no-restore has restored before it builds
+    const builders = ALL_JOBS.filter(({ job }) => stepsOf(job).some((step) => /--no-restore/.test(step.run ?? '')));
+    assert.equal(builders.length, 4);
+    for (const { file, id, job } of builders) {
+      const steps = stepsOf(job);
+      const restored = steps.findIndex((step) => /^dotnet restore "\$SOLUTION"$/m.test(step.run ?? ''));
+      const built = steps.findIndex((step) => /--no-restore/.test(step.run ?? ''));
+      assert.ok(restored !== -1 && restored < built, `${file}.yml, job ${id} builds without restoring first`);
     }
-    assert.match(restoreRaw, /trap 'rm -f "\$config"' EXIT/, 'the copy of NuGet.config with the credential in it is removed when the step ends');
-    assert.match(restoreRaw, /\$RUNNER_TEMP\/nuget\.restore\.config/, 'and lives outside the workspace');
+    for (const name of FILES) assert.ok(!/feed-token|FEED_|nuget\.restore\.config|--configfile/.test(raw[name]), `${name}.yml still has a feed credential`);
   });
 });
 
@@ -924,7 +928,7 @@ describe('the documents (README.md, SPIKES.md)', () => {
 
   it('names every file of the kit that is installed, and says the contract and the tests are not', () => {
     const installed = kitFiles().filter((path) => !['README.md', 'SPIKES.md', 'results.schema.json', 'results.examples.json'].includes(path));
-    assert.equal(installed.length, 19, installed.join(', '));
+    assert.equal(installed.length, 18, installed.join(', '));
     for (const path of installed) {
       const base = path.split('/').pop().replace(/\.(mjs|yml)$/, '');
       assert.ok(readme.includes(base), `README.md never mentions ${path}`);
@@ -1004,6 +1008,11 @@ describe('the documents (README.md, SPIKES.md)', () => {
     assert.match(readme, /Cloud has no credential for a private/);
     assert.match(readme, /nuget\.org/);
     assert.match(spikes.split(/^## Spike /m)[2], /Cloud has no credential for a private/);
+    // the package is on nuget.org, which the runner and Cloud both restore from: no private feed is told about as the way to restore
+    assert.ok(!/actions\/restore|feed-token|source named \*\*`esatto`\*\*/.test(readme), 'the README still tells about a private feed to restore from');
+    const spike1 = spikes.split(/^## Spike /m)[1];
+    assert.ok(!/feed-token|read:packages|nuget\.restore\.config/.test(spike1), 'spike 1 still tries a private feed');
+    assert.match(spike1, /nuget\.org/);
     // M7: the brief only narrows
     assert.match(readme, /may only add to the deny list, lower the cap and narrow the allowed folders/);
     // M9: what is lost on Test

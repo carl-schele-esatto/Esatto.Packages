@@ -49,7 +49,6 @@ jobs:
     uses: ./.github/workflows/agent-round.yml
     permissions:
       contents: read
-      packages: read
     with:
       round: 1
       run_id: ${{ inputs.run_id }}
@@ -71,7 +70,6 @@ jobs:
     uses: ./.github/workflows/agent-round.yml
     permissions:
       contents: read
-      packages: read
     with:
       round: 2
       run_id: ${{ inputs.run_id }}

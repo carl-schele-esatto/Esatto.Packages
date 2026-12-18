@@ -24,23 +24,19 @@ Before the first of them, the order of setup (your actions, in the GitHub UI and
 
 ---
 
-## Spike 1: the build can restore the package from the private feed
+## Spike 1: the build can restore the package from nuget.org
 
 *If it fails:* nothing builds on a runner, so nothing else works.
 
-**You first:** publish `Esatto.Umbraco.Backoffice.DevOps` to GitHub Packages in the organisation (the package is `IsPackable=false` while it is a PoC: flip it, add an icon and a README),
-and in the site, switch the `ProjectReference` to a `PackageReference` with the feed in `NuGet.config` as a source named `esatto`
-(`https://nuget.pkg.github.com/<organisation>/index.json`). Give the repository access to the package under the package's settings → "Manage Actions access".
+**You first:** publish `Esatto.Umbraco.Backoffice.DevOps` to nuget.org as a preview, the way its siblings are (`Esatto.Umbraco.Backoffice.*`). The package is prepared (packable, icon, README, the kit left out of it);
+it is tagged `Esatto.Umbraco.Backoffice.DevOps-0.1.0-preview.1` and packed, and **you** run the `dotnet nuget push`, as for every package of the repository. Then in the site, switch the `ProjectReference` to a
+`PackageReference` (the version goes in `Directory.Packages.props`); the site's `NuGet.config` already maps `Esatto.Umbraco.Backoffice.*` to nuget.org, so the runner and Cloud need nothing else, and no credential.
 
-**Do:** open a pull request from a `spike/restore` branch; `pr-check` runs the restore action and `dotnet build Lindahls.slnx`.
+**Do:** open a pull request from a `spike/restore` branch; `pr-check` runs `dotnet restore` and `dotnet build Lindahls.slnx`.
 
 **Passed when:**
-- `pr-check` is green, and the restore takes the package from the feed (the log says "Restored ... Esatto.Umbraco.Backoffice.DevOps").
-- The log contains no credential, and `$RUNNER_TEMP/nuget.restore.config` is gone after the step (add a step `ls "$RUNNER_TEMP"` once, to see).
+- `pr-check` is green, and the restore took the package from nuget.org (add a step `dotnet list Lindahls.slnx package` once, to see `Esatto.Umbraco.Backoffice.DevOps` resolved at the version you published).
 - It takes under 5 minutes, cold.
-
-**If `github.token` cannot read the package** (it can only when the package is linked to this repository or has been given Actions access): a personal access token with
-`read:packages` in a secret, used in place of `github.token` as `feed-token`. That is your decision, as it is a long-lived credential.
 
 **Rehearsed locally on 2026-12-18 (nothing was published, no GitHub involved):**
 - `dotnet pack -p:IsPackable=true` takes 44 s and gives a 385 KB package: one dll, 34 static assets under `App_Plugins`, nothing from `AgentKit`. The rehearsal found that the Razor SDK had packed five
@@ -48,10 +44,10 @@ and in the site, switch the `ProjectReference` to a `PackageReference` with the 
 - A clean copy of Lindahls `main` with the package as a `PackageReference` from a folder feed, an empty NuGet cache: restore 53 s, Release build 28 s, 0 errors, the package's assets are in the site's
   static web assets. The two NU190x warnings that build prints come from Umbraco's own packages, not from this one.
 - The package's `MessagePack` pin had a new advisory (GHSA-qhrr-8q5h-9q3h, fixed 3.1.9): moved to 3.1.12, so the package builds without an audit warning.
-- **Not proven by this, and only GitHub can:** that a runner's `github.token` can read the package from GitHub Packages, that `nuget.restore.config` is gone after the step, the cold time on a runner.
-- **Facts that bear on the route** (the decision under spike 2 is the same one): the `restore` action needs a source named `esatto` and the site's `NuGet.config` has none; Cloud cannot read a private feed;
-  `cloud.gitignore` excludes `*.nupkg` and `**/packages/*`, so a feed folder committed into the repository would not reach Cloud's repository without an exception; the site's other
-  `Esatto.Umbraco.Backoffice.*` packages come from nuget.org and `Esatto.Packages` is a public repository.
+- **Not proven by this, and only a runner can:** the cold time there, and that nothing else the build needs is missing from a clean checkout.
+- **Why nuget.org and not a private GitHub Packages feed:** Cloud cannot read a private feed, so Test would have needed a second way for the package to arrive; `cloud.gitignore` excludes `*.nupkg` and
+  `**/packages/*`, so a feed folder committed into the repository would not reach Cloud's repository either; the site's other `Esatto.Umbraco.Backoffice.*` packages already come from nuget.org, and
+  `Esatto.Packages` is a public repository, so the package shows nothing that is not already there. It also takes the credential, the `restore` action and the `packages: read` permission out of the kit.
 
 **Result:** ______________________________________________
 
@@ -59,9 +55,8 @@ and in the site, switch the `ProjectReference` to a `PackageReference` with the 
 
 *If it fails:* nothing can be shown on Test, and Live cannot be deployed from here.
 
-**You first:** decide how the package reaches Cloud. The runner restores it from the private feed, but the artifact is the *sources* and Cloud builds them itself, and Cloud has no credential for a private
-GitHub Packages feed (the site's `NuGet.config` says Cloud can only restore from nuget.org). Choose one: publish the package to nuget.org, keep a local feed in the repository, or send a built artifact
-(`-NoBuildAndRestore $true`, which means packing the publish output, not the sources; the workflow changes with it). Then the Cloud API key in `UMBRACO_CLOUD_API_KEY` (a key that can deploy to Test; ideally
+**You first:** the package reaches Cloud from nuget.org, the way it reaches the runner (spike 1): the artifact is the *sources* and Cloud builds them itself, and Cloud has no credential for a private
+GitHub Packages feed (the site's `NuGet.config` says Cloud can only restore from nuget.org). Then the Cloud API key in `UMBRACO_CLOUD_API_KEY` (a key that can deploy to Test; ideally
 not Live yet, if the portal allows keys per environment), the variables `TEST_ENVIRONMENT_ALIAS` and `TEST_SITE_URL`. Re-read the Cloud warning in `README.md`. Note the deployment history of Test, and that `umbraco-cloud.json` is in its Cloud repository (do not copy its
 contents anywhere: it holds a secret, and its history in the Cloud repository is the way back if it is overwritten).
 

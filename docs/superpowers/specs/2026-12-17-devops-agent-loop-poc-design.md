@@ -31,7 +31,7 @@ How this differs from Automate: Automate's control plane is a **separate** site 
 ## Non-goals
 
 - Screenshots after the merge, test content made on Test, Tic-Tac time logging, follow-up runs started from comments, automatic conflict resolution, deploy windows or scheduled deploys.
-- More than one repository, more than one site (Lindahls only), publishing to nuget.org, importing from or syncing with Azure DevOps (still deferred).
+- More than one repository, more than one site (Lindahls only), importing from or syncing with Azure DevOps (still deferred).
 - Per-ticket preview URLs, a cost dashboard (cost is only recorded per ticket), translating the whole backoffice (only client-facing texts are Swedish).
 - Anything that makes the board a general CI/CD UI.
 
@@ -52,7 +52,7 @@ How this differs from Automate: Automate's control plane is a **separate** site 
 - Custom tables are not moved by Umbraco Deploy: a ticket and its run state exist only on the environment where they were created. The board therefore lives on **one** environment (see the first "My calls" row).
 - Umbraco Cloud cannot clone, build or run an agent. The work happens in GitHub Actions.
 - Today Lindahls deploys through Cloud's CI/CD Flow from **Azure Repos**: `main` → Live only, using Umbraco's V2 samples (`c:\src\Lindahls\devops\`); "Deploy to any target" is on. `cloud-sync` commits changes made on Cloud (the 9 December commit brought back a template and two document types edited on Live) back to `main` before each deploy. Cloud replaces the repo contents with the build artifact on every deployment.
-- `Lindahls.csproj` references this package through a **local** `ProjectReference`, and the package is `IsPackable=false`. A GitHub build cannot restore it. Publishing the package to a private feed is therefore a **prerequisite**, and it reverses the 2026-12-09 decision "no Cloud deploy, no feed" (Carl approves the feed).
+- `Lindahls.csproj` references this package through a **local** `ProjectReference`, and the package is `IsPackable=false`. A GitHub build cannot restore it. Publishing the package is therefore a **prerequisite**, and it reverses the 2026-12-09 decision "no Cloud deploy, no feed". Decided 2026-12-18 (Carl, "go"): to **nuget.org**, as a preview, like the other `Esatto.Umbraco.Backoffice.*` packages; a private feed would not do, because Umbraco Cloud builds the sources itself and can only restore from nuget.org.
 - Two vendors receive the client's code and ticket text (including pasted pictures). Carl checks both vendors' data terms against the client agreement before the PoC touches real tickets.
 - Views are **not compiled at build**: `RazorCompileOnBuild` and `RazorCompileOnPublish` are false and models are built at runtime (`InMemoryAuto`). Lindahls is one project with no tests. `dotnet build` therefore says almost nothing about a changed `.cshtml`; the real check is the smoke check on Test.
 - The repo will live in Esatto's GitHub organisation (Carl, 2026-12-17). The organisation is on the Team plan, which as I understand it includes protected branches and required reviews on private repos, and the PoC depends on them (a spike confirms).
@@ -115,7 +115,7 @@ How this differs from Automate: Automate's control plane is a **separate** site 
 | Language | Client-facing texts (summary on the ticket, "ready on Test", "now live" emails) are Swedish, short and plain (Automate's rule: no file names, code terms or costs). Esatto-facing texts and errors are English. |
 | Cost | Recorded per ticket (writer and reviewer), visible to Esatto only, never to the client. |
 | Credentials | The site holds one GitHub credential for the one repository, stored encrypted like the mail password, never returned to the browser. Anthropic and OpenAI keys exist only as GitHub secrets. That identity is neither the pull request's author nor its approver. |
-| GitHub identity and protection | Opening pull requests with the default Actions token does not trigger other workflows (the build check), and the site's identity must not be the person approving. So: a **GitHub App** owned by Esatto's organisation (Carl creates it), used by the workflows and the site. It opens pull requests and merges; Esatto approves with a personal account. `main` is protected: pull request required, build check required, approval required, and a bypass **only** for the deploy workflow's identity so `cloud-sync` can still commit Cloud-side changes to `main`. Package feed: **GitHub Packages**, not the Azure feed, unless Carl names another. Carl approves each. |
+| GitHub identity and protection | Opening pull requests with the default Actions token does not trigger other workflows (the build check), and the site's identity must not be the person approving. So: a **GitHub App** owned by Esatto's organisation (Carl creates it), used by the workflows and the site. It opens pull requests and merges; Esatto approves with a personal account. `main` is protected: pull request required, build check required, approval required, and a bypass **only** for the deploy workflow's identity so `cloud-sync` can still commit Cloud-side changes to `main`. Package feed: **nuget.org** (decided 2026-12-18; Cloud cannot read a private feed), not GitHub Packages or the Azure feed. Carl approves each. |
 | Order and fallback | (1) Spikes run against Test only, never Live. (2) The Azure pipeline stays enabled as the fallback until the GitHub pipeline has deployed to Test and then to Live once; then Carl disables it. (3) Every outward step (create the repo, secrets, protection, use of the Cloud API key, the feed, the first deploy) is done by Carl or waits for his explicit go; nothing is pre-approved. |
 | Emails | Reuse the notification mechanism and the mail server settings. |
 
@@ -156,7 +156,7 @@ Client: Needs changes on #2 (comment) ──► off Test ──► Esatto reruns
 
 ## Verify first (spikes before any plan is final)
 
-1. A GitHub Actions build can restore the package from a private feed and build `Lindahls.slnx`.
+1. A GitHub Actions build can restore the package from nuget.org and build `Lindahls.slnx`.
 2. Cloud's CI/CD Flow works from GitHub Actions for this project (Umbraco's samples take a pipeline-vendor parameter; not yet checked), and the Test environment's alias can be targeted from a branch build.
 3. `cloud-sync` behaves on `test` when the branch is rebuilt and force-pushed (it patches Cloud-side changes onto a branch; the plan may need to skip it for Test).
 4. Claude Code in a GitHub Actions job can build and run the .NET 10 solution within sensible time and cost caps.

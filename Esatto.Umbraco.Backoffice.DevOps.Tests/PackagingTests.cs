@@ -20,6 +20,26 @@ public class PackagingTests
         Assert.Contains(@"Client\**", removed);
     }
 
+    [Fact]
+    public void The_package_can_be_packed_and_carries_its_icon_and_readme()
+    {
+        var project = XDocument.Load(ProjectPath());
+        string? Property(string name) => project.Descendants(name).Select(element => element.Value).SingleOrDefault();
+        var folder = Path.GetDirectoryName(ProjectPath())!;
+
+        Assert.Equal("true", Property("IsPackable"));
+        Assert.Equal("icon.png", Property("PackageIcon"));
+        Assert.Equal("README.md", Property("PackageReadmeFile"));
+        Assert.True(File.Exists(Path.Combine(folder, "icon.png")), "icon.png is not next to the project");
+        Assert.True(File.Exists(Path.Combine(folder, "README.md")), "README.md is not next to the project");
+
+        // each is put in the root of the package, where NuGet looks for it
+        var packed = project.Descendants("None").Where(none => (string?)none.Attribute("Pack") == "true")
+            .ToDictionary(none => (string)none.Attribute("Include")!, none => (string?)none.Attribute("PackagePath"));
+        Assert.Equal(@"\", packed["icon.png"]);
+        Assert.Equal(@"\", packed["README.md"]);
+    }
+
     private static string[] ContentRemoves(string project) =>
         XDocument.Load(project).Descendants("Content")
             .Select(content => (string?)content.Attribute("Remove"))
