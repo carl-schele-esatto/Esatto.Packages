@@ -31,9 +31,7 @@ public class ManifestContractTests
         Assert.Equal("/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-tictac-view.js", tictac.GetProperty("element").GetString());
         // After the board, in the same section.
         Assert.True(tictac.GetProperty("weight").GetInt32() < views["Esatto.DevOps.Board"].GetProperty("weight").GetInt32());
-        var section = tictac.GetProperty("conditions").EnumerateArray().Single();
-        Assert.Equal("Umb.Condition.SectionAlias", section.GetProperty("alias").GetString());
-        Assert.Equal(DevOpsConstants.SectionAlias, section.GetProperty("match").GetString());
+        AssertInTheSectionForEstattoOnly(tictac);
     }
 
     private static string ManifestPath()
@@ -61,8 +59,61 @@ public class ManifestContractTests
         Assert.Equal("/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-notifications-view.js", notifications.GetProperty("element").GetString());
         Assert.True(notifications.GetProperty("weight").GetInt32() < views["Esatto.DevOps.TicTac"].GetProperty("weight").GetInt32());
 
-        var condition = notifications.GetProperty("conditions").EnumerateArray().Single();
-        Assert.Equal("Umb.Condition.SectionAlias", condition.GetProperty("alias").GetString());
-        Assert.Equal(DevOpsConstants.SectionAlias, condition.GetProperty("match").GetString());
+        AssertInTheSectionForEstattoOnly(notifications);
+    }
+
+    [Fact]
+    public void Manifest_registers_an_Agent_tab_after_Notifications_for_Esatto_only()
+    {
+        var views = SectionViews();
+
+        var agent = views["Esatto.DevOps.Agent"];
+        Assert.Equal("agent", agent.GetProperty("meta").GetProperty("pathname").GetString());
+        Assert.Equal("esatto-devops-agent-view", agent.GetProperty("elementName").GetString());
+        Assert.Equal("/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-agent-view.js", agent.GetProperty("element").GetString());
+        Assert.True(agent.GetProperty("weight").GetInt32() < views["Esatto.DevOps.Notifications"].GetProperty("weight").GetInt32());
+        AssertInTheSectionForEstattoOnly(agent);
+    }
+
+    [Fact]
+    public void The_Board_is_in_the_section_for_everyone_who_may_enter_it()
+    {
+        var conditions = SectionViews()["Esatto.DevOps.Board"].GetProperty("conditions").EnumerateArray().ToList();
+
+        var section = Assert.Single(conditions);
+        Assert.Equal("Umb.Condition.SectionAlias", section.GetProperty("alias").GetString());
+        Assert.Equal(DevOpsConstants.SectionAlias, section.GetProperty("match").GetString());
+    }
+
+    [Fact]
+    public void The_IsEsatto_condition_the_tabs_use_is_registered_with_its_script()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(ManifestPath()));
+        var condition = manifest.RootElement.GetProperty("extensions").EnumerateArray()
+            .Single(extension => extension.GetProperty("type").GetString() == "condition");
+
+        Assert.Equal(IsEsattoCondition, condition.GetProperty("alias").GetString());
+        Assert.Equal("/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-is-esatto-condition.js", condition.GetProperty("api").GetString());
+    }
+
+    private const string IsEsattoCondition = "Esatto.DevOps.Condition.IsEsatto";
+
+    private static Dictionary<string, JsonElement> SectionViews()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(ManifestPath()));
+        return manifest.RootElement.Clone().GetProperty("extensions").EnumerateArray()
+            .Where(extension => extension.GetProperty("type").GetString() == "sectionView")
+            .ToDictionary(view => view.GetProperty("alias").GetString()!);
+    }
+
+    // The server decides again on every call; this only keeps the tab out of a client's way.
+    private static void AssertInTheSectionForEstattoOnly(JsonElement view)
+    {
+        var conditions = view.GetProperty("conditions").EnumerateArray().ToList();
+        Assert.Equal(2, conditions.Count);
+
+        var section = Assert.Single(conditions, condition => condition.GetProperty("alias").GetString() == "Umb.Condition.SectionAlias");
+        Assert.Equal(DevOpsConstants.SectionAlias, section.GetProperty("match").GetString());
+        Assert.Single(conditions, condition => condition.GetProperty("alias").GetString() == IsEsattoCondition);
     }
 }

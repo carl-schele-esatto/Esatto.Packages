@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -16,13 +17,19 @@ public class DevOpsNotificationsControllerTests
     private readonly InMemoryNotificationStore _store = new();
     private readonly FakeMailer _mailer = new();
     private readonly NotificationService _service;
+    private readonly MailSettingsService _mailSettings;
     private readonly DevOpsNotificationsController _controller;
 
     public DevOpsNotificationsControllerTests()
     {
-        _service = new NotificationService(_store, _mailer, new FakeLinks(), new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)), NullLogger<NotificationService>.Instance);
-        _controller = new DevOpsNotificationsController(_service);
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+        _service = new NotificationService(_store, _mailer, new FakeLinks(), time, NullLogger<NotificationService>.Instance);
+        _mailSettings = new MailSettingsService(new InMemoryMailSettingsStore(), new MailPasswordVault(new EphemeralDataProtectionProvider()), time);
+        _controller = new DevOpsNotificationsController(_service, _mailSettings);
     }
+
+    private static SaveMailSettingsRequest OneCom { get; } = new(
+        "send.one.com", 587, MailSecurity.StartTls, "devops@example.com", "pw-unique-789", "devops@example.com", "Esatto DevOps");
 
     private static T Ok<T>(IActionResult result) => Assert.IsAssignableFrom<T>(Assert.IsType<OkObjectResult>(result).Value);
 
@@ -37,13 +44,17 @@ public class DevOpsNotificationsControllerTests
     // ---- gates and routes ----
 
     [Fact]
-    public void The_controller_has_its_own_route_under_the_board_s_and_both_gates()
+    public void The_controller_has_its_own_route_under_the_board_s_and_all_its_gates()
     {
         var type = typeof(DevOpsNotificationsController);
 
         Assert.EndsWith("esatto/devops/notifications", type.GetCustomAttribute<VersionedApiBackOfficeRouteAttribute>()!.Template);
         Assert.Equal("Esatto DevOps", type.GetCustomAttribute<ApiExplorerSettingsAttribute>()!.GroupName);
-        Assert.Equal(typeof(DevOpsSectionAccessFilter), type.GetCustomAttribute<ServiceFilterAttribute>()!.ServiceType);
+
+        // The section, and Esatto only: every action here (events, mail settings, retries) changes how the site sends mail.
+        var filters = type.GetCustomAttributes<ServiceFilterAttribute>().Select(attribute => attribute.ServiceType).ToList();
+        Assert.Contains(typeof(DevOpsSectionAccessFilter), filters);
+        Assert.Contains(typeof(EsattoAccessFilter), filters);
         Assert.Contains(type.GetCustomAttributes<AuthorizeAttribute>(), authorize => authorize.Policy == AuthorizationPolicies.BackOfficeAccess);
         Assert.NotNull(type.GetCustomAttribute<ApiControllerAttribute>());
     }
@@ -55,7 +66,7 @@ public class DevOpsNotificationsControllerTests
             .Where(method => method.GetCustomAttributes().Any(attribute => attribute is Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute))
             .ToList();
 
-        Assert.Equal(4, actions.Count);
+        Assert.Equal(7, actions.Count);
         Assert.All(actions, method =>
         {
             Assert.Null(method.GetCustomAttribute<AllowAnonymousAttribute>());
@@ -120,6 +131,59 @@ public class DevOpsNotificationsControllerTests
         Assert.Equal(NotificationStates.Pending, Assert.Single(overview.Mails).State);
         AssertProblem(_controller.RetryMail(id), 400, DevOpsError.NotificationMailState);
         AssertProblem(_controller.RetryMail(999), 404, DevOpsError.NotificationMailNotFound);
+    }
+
+    // ---- the mail server ----
+
+    [Fact]
+    public void The_mail_server_form_starts_empty_with_the_site_s_own_settings_in_use()
+    {
+        var view = Ok<MailSettingsView>(_controller.GetMailSettings());
+
+        Assert.False(view.Saved);
+        Assert.Equal("", view.Host);
+    }
+
+    [Fact]
+    public void Saving_the_mail_server_gives_the_form_back_without_the_password()
+    {
+        var result = _controller.SaveMailSettings(OneCom);
+
+        var view = Ok<MailSettingsView>(result);
+        Assert.True(view.Saved);
+        Assert.True(view.HasPassword);
+        Assert.Equal("send.one.com", Ok<MailSettingsView>(_controller.GetMailSettings()).Host);
+        Assert.DoesNotContain("pw-unique-789", JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(result).Value));
+        Assert.DoesNotContain("pw-unique-789", JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(_controller.GetMailSettings()).Value));
+    }
+
+    [Fact]
+    public void A_refused_mail_server_is_a_400_with_the_error_code_and_saves_nothing()
+    {
+        AssertProblem(_controller.SaveMailSettings(OneCom with { Host = "smtp://send.one.com" }), 400, DevOpsError.MailSettingsInvalid);
+
+        Assert.False(Ok<MailSettingsView>(_controller.GetMailSettings()).Saved);
+    }
+
+    [Fact]
+    public void Removing_the_mail_server_goes_back_to_the_site_s_own()
+    {
+        _controller.SaveMailSettings(OneCom);
+
+        var view = Ok<MailSettingsView>(_controller.RemoveMailSettings());
+
+        Assert.False(view.Saved);
+        Assert.False(Ok<MailSettingsView>(_controller.GetMailSettings()).Saved);
+    }
+
+    [Fact]
+    public void The_mail_server_endpoints_are_on_their_own_route_below_the_controller_s()
+    {
+        string RouteOf(string method) => typeof(DevOpsNotificationsController).GetMethod(method)!.GetCustomAttributes<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>().Single().Template!;
+
+        Assert.Equal("mail-settings", RouteOf(nameof(DevOpsNotificationsController.GetMailSettings)));
+        Assert.Equal("mail-settings", RouteOf(nameof(DevOpsNotificationsController.SaveMailSettings)));
+        Assert.Equal("mail-settings", RouteOf(nameof(DevOpsNotificationsController.RemoveMailSettings)));
     }
 }
 

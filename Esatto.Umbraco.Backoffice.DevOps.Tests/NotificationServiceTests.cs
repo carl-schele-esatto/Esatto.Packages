@@ -163,6 +163,34 @@ public class NotificationServiceTests
     }
 
     [Fact]
+    public void An_agent_event_that_is_on_queues_its_own_texts_not_the_card_texts()
+    {
+        var service = On(NotificationEvents.AgentReadyOnTest, "kund@example.com");
+
+        service.Handle(new TicketEvent(NotificationEvents.AgentReadyOnTest, 12, "Byt bild", "Claude", To: "OnTest", Links: ["https://test.example.com/"]));
+
+        var row = Assert.Single(_store.Mails(10));
+        Assert.Equal("Redo att granska: Byt bild", row.Subject);
+        Assert.Contains("href=\"https://test.example.com/\"", row.Body);
+        Assert.Contains("href=\"https://site.test/umbraco/section/devops\"", row.Body);
+        Assert.DoesNotContain("Notifications tab", row.Body);
+        Assert.Equal(NotificationEvents.AgentReadyOnTest, row.EventKey);
+        Assert.Equal(NotificationStates.Pending, row.State);
+    }
+
+    [Fact]
+    public void An_agent_event_for_Esatto_carries_the_reason_into_the_mail()
+    {
+        var service = On(NotificationEvents.AgentFailed, "carl@example.com");
+
+        service.Handle(new TicketEvent(NotificationEvents.AgentFailed, 12, "Byt bild", "Claude", Reason: "The deploy failed."));
+
+        var row = Assert.Single(_store.Mails(10));
+        Assert.Equal("[DevOps] The agent could not finish: Byt bild", row.Subject);
+        Assert.Contains("The deploy failed.", row.Body);
+    }
+
+    [Fact]
     public void An_event_that_was_never_set_up_queues_nothing()
     {
         Service().Handle(Created());

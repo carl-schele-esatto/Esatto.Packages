@@ -37,13 +37,17 @@ public class TicTacControllerTests
     // ---- gates and routes ----
 
     [Fact]
-    public void The_controller_has_its_own_route_under_the_board_s_and_both_gates()
+    public void The_controller_has_its_own_route_under_the_board_s_and_all_its_gates()
     {
         var type = typeof(TicTacController);
 
         Assert.EndsWith("esatto/devops/tictac", type.GetCustomAttribute<VersionedApiBackOfficeRouteAttribute>()!.Template);
         Assert.Equal("Esatto DevOps", type.GetCustomAttribute<ApiExplorerSettingsAttribute>()!.GroupName);
-        Assert.Equal(typeof(DevOpsSectionAccessFilter), type.GetCustomAttribute<ServiceFilterAttribute>()!.ServiceType);
+
+        // The section, and Esatto only: a client sees the board but never the Tic-Tac code or the mail setup.
+        var filters = type.GetCustomAttributes<ServiceFilterAttribute>().Select(attribute => attribute.ServiceType).ToList();
+        Assert.Contains(typeof(DevOpsSectionAccessFilter), filters);
+        Assert.Contains(typeof(EsattoAccessFilter), filters);
         Assert.Contains(type.GetCustomAttributes<AuthorizeAttribute>(), authorize => authorize.Policy == AuthorizationPolicies.BackOfficeAccess);
         Assert.NotNull(type.GetCustomAttribute<ApiControllerAttribute>());
     }

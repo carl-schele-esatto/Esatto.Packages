@@ -14,8 +14,16 @@ public class NotificationConstantsTests
             .ToList();
 
         Assert.Equal(declared, NotificationEvents.All);
-        Assert.Equal(7, NotificationEvents.All.Count);
+        Assert.Equal(12, NotificationEvents.All.Count);
         Assert.Equal(NotificationEvents.All.Count, NotificationEvents.All.Distinct().Count());
+    }
+
+    [Fact]
+    public void The_agent_events_come_after_the_card_events_and_keep_their_names_because_they_are_stored()
+    {
+        Assert.Equal(
+            ["AgentReadyOnTest", "AgentLive", "AgentNeedsChanges", "AgentFailed", "AgentApproved"],
+            NotificationEvents.All.Skip(7).ToArray());
     }
 
     [Fact]

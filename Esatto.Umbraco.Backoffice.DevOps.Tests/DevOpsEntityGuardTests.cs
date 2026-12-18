@@ -21,6 +21,11 @@ public class DevOpsEntityGuardTests
     [InlineData(typeof(NotificationRuleEntity), "EsattoDevOpsNotificationRules", "id,eventKey,enabled,recipients,updatedUtc")]
     [InlineData(typeof(NotificationMailEntity), "EsattoDevOpsNotificationMails",
         "id,eventKey,ticketId,ticketTitle,recipient,subject,body,state,error,createdUtc,changedUtc")]
+    [InlineData(typeof(MailSettingsEntity), "EsattoDevOpsMailSettings", "id,host,port,security,username,password,fromAddress,fromName,updatedUtc")]
+    [InlineData(typeof(AgentRunEntity), "EsattoDevOpsAgentRuns",
+        "id,ticketId,state,reason,branch,prNumber,headSha,writerWorkflowRunId,clientOkUtc,clientOkHeadSha,clientOkByKey,esattoAllowedTestUtc,joinedTestUtc,mergeSha,costWriterUsd,costReviewerUsd,round,createdUtc,updatedUtc,finishedUtc")]
+    [InlineData(typeof(AgentSettingsEntity), "EsattoDevOpsAgentSettings",
+        "id,repository,appId,installationId,privateKey,writerWorkflow,testRebuildWorkflow,testUrl,siteUrl,reviewMode,maxParallel,maxMinutes,maxUsd,rebuildBatchSeconds,smokePagesJson,updatedUtc")]
     public void Entities_keep_their_table_and_column_names(Type entity, string table, string columns)
     {
         Assert.Equal(table, entity.GetCustomAttribute<TableNameAttribute>()!.Value);
@@ -45,5 +50,8 @@ public class DevOpsEntityGuardTests
         Assert.Equal("EsattoDevOpsTicTacActivities", TicTacActivityEntity.TableName);
         Assert.Equal("EsattoDevOpsNotificationRules", NotificationRuleEntity.TableName);
         Assert.Equal("EsattoDevOpsNotificationMails", NotificationMailEntity.TableName);
+        Assert.Equal("EsattoDevOpsMailSettings", MailSettingsEntity.TableName);
+        Assert.Equal("EsattoDevOpsAgentRuns", AgentRunEntity.TableName);
+        Assert.Equal("EsattoDevOpsAgentSettings", AgentSettingsEntity.TableName);
     }
 }

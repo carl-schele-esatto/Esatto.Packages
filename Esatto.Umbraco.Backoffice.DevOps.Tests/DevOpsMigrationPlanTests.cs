@@ -5,13 +5,13 @@ namespace Esatto.Umbraco.Backoffice.DevOps.Tests;
 public class DevOpsMigrationPlanTests
 {
     [Fact]
-    public void Migration_plan_creates_the_tables_then_adds_the_status_column_then_the_TicTac_tables_then_the_effort_column_then_the_priority_column_then_the_notification_tables()
+    public void Migration_plan_creates_the_tables_then_adds_the_status_column_then_the_TicTac_tables_then_the_effort_column_then_the_priority_column_then_the_notification_tables_then_the_mail_settings_table()
     {
         var plan = new DevOpsMigrationPlan();
 
         // Umbraco also keeps a null entry in Transitions for the end of the chain; only real steps count.
         var steps = plan.Transitions.Values.Where(transition => transition is not null).ToList();
-        Assert.Equal(6, steps.Count);
+        Assert.Equal(8, steps.Count);
 
         var create = plan.Transitions[string.Empty]!;
         Assert.Equal("create-devops-tables", create.TargetState);
@@ -44,7 +44,17 @@ public class DevOpsMigrationPlanTests
         Assert.Equal("add-notification-tables", addNotifications.TargetState);
         Assert.Equal(typeof(AddNotificationTablesMigration), addNotifications.MigrationType);
 
-        Assert.Equal("add-notification-tables", plan.FinalState);
+        // The mail server settings are the step after that, the same way.
+        var addMailSettings = plan.Transitions["add-notification-tables"]!;
+        Assert.Equal("add-mail-settings-table", addMailSettings.TargetState);
+        Assert.Equal(typeof(AddMailSettingsTableMigration), addMailSettings.MigrationType);
+
+        // The agent tables (the runs and the settings) are the last step, the same way.
+        var addAgent = plan.Transitions["add-mail-settings-table"]!;
+        Assert.Equal("add-agent-tables", addAgent.TargetState);
+        Assert.Equal(typeof(AddAgentTablesMigration), addAgent.MigrationType);
+
+        Assert.Equal("add-agent-tables", plan.FinalState);
     }
 
     [Fact]
