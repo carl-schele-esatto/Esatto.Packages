@@ -7,7 +7,35 @@
 
 import { css, customElement, html, nothing, repeat, state } from '@umbraco-cms/backoffice/external/lit';
 import { UmbModalBaseElement, umbConfirmModal } from '@umbraco-cms/backoffice/modal';
-import { deleteTicket, getBoard, getTicket, getUsers, moveTicket, updateTicket } from './api.js';
+import {
+  NEEDS_CHANGES_MAX_LENGTH,
+  availableActions,
+  handLabelKey,
+  isWebAddress,
+  needsChangesValid,
+  runForRole,
+  showsDeliverySection,
+  stateLabelKey,
+  stateTone,
+  testLinksOf,
+} from './agent.js';
+import type { AgentAction, AgentRun } from './agent.js';
+import { deliveryPillStyles } from './agent-style.js';
+import {
+  allowOnTest,
+  approveChange,
+  deleteTicket,
+  getAgentMe,
+  getAgentRun,
+  getBoard,
+  getTicket,
+  getUsers,
+  handToClaude,
+  moveTicket,
+  sendBackForChanges,
+  takeOffTest,
+  updateTicket,
+} from './api.js';
 import type { Comment, DevOpsUser, Ticket } from './api.js';
 import { hueOf } from './board-style.js';
 import { knownTags, normalizeTags, suggestTags } from './board-model.js';
@@ -24,6 +52,14 @@ import type { TicketDraft } from './ticket-form.js';
 
 /** uui-modal asks to close (Esc, backdrop, its own close button) by dispatching this cancelable event on its own element. */
 const UUI_MODAL_CLOSE = 'uui:modal-close';
+
+/** What each action that needs no words from the person calls. "Needs changes" has its own path: it sends what the client wrote. */
+const ACTION_CALLS: Record<Exclude<AgentAction, 'needsChanges'>, (ticketId: number) => Promise<AgentRun>> = {
+  hand: handToClaude,
+  approve: approveChange,
+  allowTest: allowOnTest,
+  takeOff: takeOffTest,
+};
 
 interface ColumnOption {
   id: number;
@@ -49,6 +85,16 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
   @state() private _suggestionsOpen = false;
   /** The highlighted suggestion (moved with the arrow keys), or -1 when none is. */
   @state() private _suggestion = -1;
+
+  // Delivery: where the change is in the agent loop, and what this person can do about it.
+  @state() private _isEsatto = false;
+  /** undefined: not read yet; null: the ticket has no run. */
+  @state() private _run?: AgentRun | null;
+  @state() private _deliveryFailed = false;
+  @state() private _acting?: AgentAction;
+  @state() private _deliveryError?: string;
+  @state() private _sendBackOpen = false;
+  @state() private _sendBackText = '';
 
   #modalElement?: HTMLElement;
   #closing = false;
@@ -83,6 +129,8 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
     const ticketId = this.data?.ticketId;
     if (ticketId === undefined) return;
 
+    void this.#loadDelivery(ticketId); // beside the form: the form does not wait for it, and does not fail with it
+
     try {
       const [ticket, users, board] = await Promise.all([getTicket(ticketId), getUsers(), getBoard()]);
       this._users = users;
@@ -92,6 +140,18 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
     } catch (error) {
       if (isGone(error)) await this.#gone();
       else this._loadFailed = true;
+    }
+  }
+
+  /** Who is asking and where the ticket is in the loop. A failure says so in the section; the form is not touched. */
+  async #loadDelivery(ticketId: number) {
+    try {
+      const [me, run] = await Promise.all([getAgentMe(), getAgentRun(ticketId)]);
+      this._isEsatto = me.isEsatto;
+      this._run = run;
+      this._deliveryFailed = false;
+    } catch (error) {
+      if (!isGone(error)) this._deliveryFailed = true; // a gone ticket is the form's to report
     }
   }
 
@@ -275,6 +335,174 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
     }
   }
 
+  // --- Delivery -------------------------------------------------------------------------------------------------------------------
+
+  async #act(action: Exclude<AgentAction, 'needsChanges'>) {
+    const ticket = this._ticket;
+    if (!ticket || this._acting) return;
+    if (action === 'approve' && !(await this.#confirmApprove())) return;
+
+    await this.#perform(action, () => ACTION_CALLS[action](ticket.id));
+  }
+
+  /** The client's OK publishes the change on the live site, so it is asked for twice. */
+  async #confirmApprove(): Promise<boolean> {
+    try {
+      await umbConfirmModal(this, {
+        headline: this.localize.term('esattoDevOps_agentApproveHeadline'),
+        content: this.localize.term('esattoDevOps_agentApproveBody'),
+        color: 'positive',
+        confirmLabel: this.localize.term('esattoDevOps_agentApproveConfirm'),
+        cancelLabel: this.localize.term('esattoDevOps_agentCancel'),
+      });
+      return true;
+    } catch {
+      return false; // not confirmed
+    }
+  }
+
+  async #sendBack() {
+    const ticket = this._ticket;
+    if (!ticket || this._acting || !needsChangesValid(this._sendBackText)) return;
+
+    const text = this._sendBackText.trim();
+    if (await this.#perform('needsChanges', () => sendBackForChanges(ticket.id, text))) {
+      this._sendBackOpen = false;
+      this._sendBackText = '';
+      await this.#refreshComments(ticket.id); // what the client wrote is now a comment on the ticket
+    }
+  }
+
+  /** Does one action, shows the run it answers with, and says what happened. Answers whether it went through. */
+  async #perform(action: AgentAction, call: () => Promise<AgentRun>): Promise<boolean> {
+    this._acting = action;
+    this._deliveryError = undefined;
+    try {
+      this._run = await call();
+      this.updateValue({ changed: true }); // the card on the board shows the state
+      await notify(this, 'positive', this.localize.term(`esattoDevOps_agentActionDone_${action}`));
+      return true;
+    } catch (error) {
+      if (isGone(error)) {
+        await this.#gone();
+      } else {
+        this._deliveryError = describeError(this.localize.term('esattoDevOps_agentActionFailed'), error);
+        if (this._ticket) await this.#loadDelivery(this._ticket.id); // someone else may have moved it: show how it is now
+      }
+      return false;
+    } finally {
+      this._acting = undefined;
+    }
+  }
+
+  async #refreshComments(ticketId: number) {
+    try {
+      const fresh = await getTicket(ticketId);
+      if (this._ticket) this._ticket = { ...this._ticket, comments: fresh.comments };
+    } catch {
+      // the comments show up the next time the ticket is opened
+    }
+  }
+
+  #renderDelivery() {
+    if (this._deliveryFailed) return html`<p class="delivery-failed" role="alert">${this.localize.term('esattoDevOps_agentLoadFailed')}</p>`;
+    if (this._run === undefined) return nothing; // not read yet
+
+    const run = this._run ? runForRole(this._run, this._isEsatto) : null;
+    if (!showsDeliverySection(run, this._isEsatto)) return nothing;
+
+    const actions = availableActions(run, this._isEsatto);
+    const sendingBack = this._sendBackOpen && actions.includes('needsChanges'); // the box is the one thing to do while it is open
+    const links = run ? testLinksOf(run) : [];
+    const showsPullRequest = this._isEsatto && run !== null && run.prNumber !== null;
+    const showsCost = this._isEsatto && run !== null && run.costUsd !== null;
+
+    return html`<section class="delivery" aria-label=${this.localize.term('esattoDevOps_agentHeading')}>
+      <div class="delivery-head">
+        <span class="delivery-title">${this.localize.term('esattoDevOps_agentHeading')}</span>
+        ${run
+          ? html`<span id="delivery-state" class=${`delivery-pill ${stateTone(run.state)}`}>
+              <span class="dot" aria-hidden="true"></span>${this.localize.term(stateLabelKey(run.state))}
+            </span>`
+          : nothing}
+      </div>
+      ${run === null ? html`<p class="delivery-note">${this.localize.term('esattoDevOps_agentNotHanded')}</p>` : nothing}
+      ${run?.reason ? html`<p id="delivery-reason" class="delivery-note">${run.reason}</p>` : nothing}
+      ${run?.summarySv
+        ? html`<h4>${this.localize.term('esattoDevOps_agentSummaryHeading')}</h4><p id="delivery-summary" class="delivery-summary">${run.summarySv}</p>`
+        : nothing}
+      ${links.length > 0
+        ? html`<h4>${this.localize.term('esattoDevOps_agentTestLinksHeading')}</h4>
+            <ul class="delivery-links">
+              ${repeat(links, (link) => link, (link) => html`<li><a href=${link} target="_blank" rel="noopener noreferrer">${link}</a></li>`)}
+            </ul>`
+        : nothing}
+      ${run?.clientOk ? html`<p id="delivery-approved" class="delivery-ok">${this.localize.term('esattoDevOps_agentApproved')}</p>` : nothing}
+      ${showsPullRequest || showsCost
+        ? html`<p class="delivery-meta">
+            ${showsPullRequest && run?.prUrl && isWebAddress(run.prUrl)
+              ? html`<a href=${run.prUrl} target="_blank" rel="noopener noreferrer">${this.localize.term('esattoDevOps_agentPullRequest', run.prNumber ?? '')}</a>`
+              : showsPullRequest
+                ? this.localize.term('esattoDevOps_agentPullRequest', run?.prNumber ?? '')
+                : nothing}
+            ${showsCost && run?.costUsd !== null && run?.costUsd !== undefined ? html`<span>${this.localize.term('esattoDevOps_agentCost', run.costUsd.toFixed(2))}</span>` : nothing}
+          </p>`
+        : nothing}
+      ${this._deliveryError ? html`<uui-form-validation-message class="delivery-error" role="alert">${this._deliveryError}</uui-form-validation-message>` : nothing}
+      ${sendingBack ? this.#renderSendBack() : nothing}
+      ${actions.length > 0 && !sendingBack ? html`<div class="delivery-actions">${repeat(actions, (action) => action, (action) => this.#renderAction(action, run))}</div>` : nothing}
+    </section>`;
+  }
+
+  #renderSendBack() {
+    return html`<div class="send-back">
+      <label for="send-back-text">${this.localize.term('esattoDevOps_agentNeedsChangesLabel')}</label>
+      <uui-textarea
+        id="send-back-text"
+        label=${this.localize.term('esattoDevOps_agentNeedsChangesLabel')}
+        placeholder=${this.localize.term('esattoDevOps_agentNeedsChangesPlaceholder')}
+        maxlength=${NEEDS_CHANGES_MAX_LENGTH}
+        .value=${this._sendBackText}
+        @input=${(event: InputEvent) => (this._sendBackText = (event.target as HTMLTextAreaElement).value)}></uui-textarea>
+      <div class="send-back-buttons">
+        <uui-button
+          id="send-back"
+          look="primary"
+          label=${this.localize.term('esattoDevOps_agentSendBack')}
+          ?disabled=${!needsChangesValid(this._sendBackText) || !!this._acting}
+          .state=${this._acting === 'needsChanges' ? 'waiting' : undefined}
+          @click=${() => this.#sendBack()}></uui-button>
+        <uui-button
+          id="send-back-cancel"
+          look="outline"
+          label=${this.localize.term('esattoDevOps_agentCancel')}
+          ?disabled=${!!this._acting}
+          @click=${() => {
+            this._sendBackOpen = false;
+            this._sendBackText = '';
+          }}></uui-button>
+      </div>
+    </div>`;
+  }
+
+  #renderAction(action: AgentAction, run: AgentRun | null) {
+    const busy = this._acting !== undefined;
+    const waiting = this._acting === action ? 'waiting' : undefined;
+
+    switch (action) {
+      case 'approve':
+        return html`<uui-button id="agent-approve" look="primary" color="positive" label=${this.localize.term('esattoDevOps_agentApprove')} ?disabled=${busy} .state=${waiting} @click=${() => this.#act('approve')}></uui-button>`;
+      case 'needsChanges':
+        return html`<uui-button id="agent-needs-changes" look="outline" label=${this.localize.term('esattoDevOps_agentNeedsChanges')} ?disabled=${busy || this._sendBackOpen} @click=${() => (this._sendBackOpen = true)}></uui-button>`;
+      case 'hand':
+        return html`<uui-button id="agent-hand" look="primary" label=${this.localize.term(handLabelKey(run))} ?disabled=${busy} .state=${waiting} @click=${() => this.#act('hand')}></uui-button>`;
+      case 'allowTest':
+        return html`<uui-button id="agent-allow-test" look="outline" label=${this.localize.term('esattoDevOps_agentAllowTest')} ?disabled=${busy} .state=${waiting} @click=${() => this.#act('allowTest')}></uui-button>`;
+      case 'takeOff':
+        return html`<uui-button id="agent-take-off" look="outline" color="danger" label=${this.localize.term('esattoDevOps_agentTakeOff')} ?disabled=${busy} .state=${waiting} @click=${() => this.#act('takeOff')}></uui-button>`;
+    }
+  }
+
   #onCommentsChanged(event: CustomEvent<{ comments: Comment[] }>) {
     // Comments are not shown on the board, so this keeps the panel's copy current without marking the board as changed.
     if (this._ticket) this._ticket = { ...this._ticket, comments: event.detail.comments };
@@ -350,9 +578,10 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
     const columns = this._columns.map((column) => ({ name: column.name, value: String(column.id), selected: column.id === ticket.columnId }));
 
     return html`
+      ${this.#renderDelivery()}
       ${this._error ? html`<uui-form-validation-message class="form-error" role="alert">${this._error}</uui-form-validation-message>` : nothing}
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_titleLabel')} mandatory>
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_titleLabel')} mandatory>
         <uui-input
           id="title"
           slot="editor"
@@ -362,7 +591,8 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
           @input=${(event: InputEvent) => this.#edit({ title: (event.target as HTMLInputElement).value })}></uui-input>
       </umb-property-layout>
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_columnLabel')}>
+      <div class="field-grid">
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_columnLabel')}>
         <uui-select
           id="column"
           slot="editor"
@@ -371,7 +601,7 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
           @change=${(event: Event) => this.#changeColumn(Number((event.target as HTMLSelectElement).value))}></uui-select>
       </umb-property-layout>
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_statusLabel')}>
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_statusLabel')}>
         <uui-select
           id="status"
           slot="editor"
@@ -380,7 +610,7 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
           @change=${(event: Event) => this.#edit({ status: (event.target as HTMLSelectElement).value })}></uui-select>
       </umb-property-layout>
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_priorityLabel')}>
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_priorityLabel')}>
         <uui-select
           id="priority"
           slot="editor"
@@ -389,7 +619,7 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
           @change=${(event: Event) => this.#edit({ priority: Number((event.target as HTMLSelectElement).value) })}></uui-select>
       </umb-property-layout>
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_effortLabel')}>
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_effortLabel')}>
         <uui-select
           id="effort"
           slot="editor"
@@ -398,7 +628,7 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
           @change=${(event: Event) => this.#edit({ effort: Number((event.target as HTMLSelectElement).value) })}></uui-select>
       </umb-property-layout>
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_assigneeLabel')} description=${this._orphanAssignee ? this.localize.term('esattoDevOps_orphanAssignee') : ''}>
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_assigneeLabel')} description=${this._orphanAssignee ? this.localize.term('esattoDevOps_orphanAssignee') : ''}>
         <uui-select
           id="assignee"
           slot="editor"
@@ -406,12 +636,13 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
           .options=${assignees}
           @change=${(event: Event) => this.#edit({ assigneeKey: (event.target as HTMLSelectElement).value || null })}></uui-select>
       </umb-property-layout>
+      </div>
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_tagsLabel')}>
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_tagsLabel')}>
         <div slot="editor">${this.#renderTags(draft)}</div>
       </umb-property-layout>
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_descriptionLabel')}>
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_descriptionLabel')}>
         <esatto-devops-rich-text-input
           id="description"
           slot="editor"
@@ -420,7 +651,7 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
           @change=${(event: CustomEvent<string>) => this.#edit({ description: event.detail })}></esatto-devops-rich-text-input>
       </umb-property-layout>
 
-      <umb-property-layout label=${this.localize.term('esattoDevOps_acceptanceLabel')}>
+      <umb-property-layout orientation="vertical" label=${this.localize.term('esattoDevOps_acceptanceLabel')}>
         <esatto-devops-rich-text-input
           id="acceptance"
           slot="editor"
@@ -463,9 +694,15 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
     </umb-body-layout>`;
   }
 
-  static override styles = css`
+  static override styles = [
+    deliveryPillStyles,
+    css`
+    /* Fill the side panel. umb-body-layout is height:100% with its content in a scroll container, so it only scrolls when
+       this host has a real height; with the auto height of a plain display:block the layout grew to the form's full height,
+       nothing scrolled and the Save/Close buttons ended up below the visible panel. */
     :host {
       display: block;
+      height: 100%;
     }
 
     .loading,
@@ -478,9 +715,102 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
       --uui-size-layout-1: var(--uui-size-space-5);
     }
 
+    /* Column, Status, Priority, Effort and Assignee, two to a row. Each cell is narrower than umb-property-layout's 700px
+       breakpoint, so its label sits above the field. minmax(0, 1fr) lets a cell shrink below its select's natural width. */
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--uui-size-layout-2);
+    }
+
     uui-input,
     uui-select {
       width: 100%;
+    }
+
+    /* Delivery: where the change is, and what to do about it; first in the panel, because for a client it is the reason to open it. */
+    .delivery {
+      display: grid;
+      gap: var(--uui-size-space-3);
+      margin-bottom: var(--uui-size-layout-1);
+      padding: var(--uui-size-space-5);
+      border: 1px solid var(--uui-color-border);
+      border-radius: 10px;
+      background: var(--uui-color-surface-alt);
+    }
+
+    .delivery-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--uui-size-space-3);
+    }
+
+    .delivery-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--uui-color-text-alt);
+    }
+
+    .delivery h4 {
+      margin: var(--uui-size-space-2) 0 0;
+      font-size: var(--uui-type-small-size);
+      color: var(--uui-color-text-alt);
+    }
+
+    .delivery p,
+    .delivery ul {
+      margin: 0;
+    }
+
+    .delivery-links {
+      padding-left: var(--uui-size-space-5);
+      overflow-wrap: anywhere;
+    }
+
+    .delivery-summary,
+    .delivery-note {
+      overflow-wrap: anywhere;
+    }
+
+    .delivery-note {
+      color: var(--uui-color-text-alt);
+    }
+
+    .delivery-ok {
+      color: var(--uui-color-positive);
+      font-weight: 600;
+    }
+
+    .delivery-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--uui-size-space-4);
+      font-size: var(--uui-type-small-size);
+      color: var(--uui-color-text-alt);
+    }
+
+    .delivery-actions,
+    .send-back-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--uui-size-space-3);
+    }
+
+    .send-back {
+      display: grid;
+      gap: var(--uui-size-space-3);
+    }
+
+    .send-back label {
+      font-weight: 600;
+    }
+
+    .delivery-failed {
+      margin: 0 0 var(--uui-size-layout-1);
+      color: var(--uui-color-danger);
     }
 
     .form-error {
@@ -556,7 +886,8 @@ export class EsattoDevOpsTicketModalElement extends UmbModalBaseElement<DevOpsTi
     esatto-devops-comments {
       margin-top: var(--uui-size-layout-1);
     }
-  `;
+  `,
+  ];
 }
 
 export default EsattoDevOpsTicketModalElement;

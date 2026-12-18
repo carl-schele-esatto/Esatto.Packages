@@ -9,6 +9,7 @@
 import { css, customElement, html, property, repeat } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbSorterController } from '@umbraco-cms/backoffice/sorter';
+import type { AgentRun } from './agent.js';
 import type { Card, Column } from './api.js';
 import { insertAt, moveWithin } from './board-model.js';
 import { accentFor } from './board-style.js';
@@ -27,6 +28,10 @@ export interface CardsChangeDetail {
 export class EsattoDevOpsColumnElement extends UmbLitElement {
   @property({ attribute: false })
   column?: Column;
+
+  /** Where each ticket is in the agent loop, by ticket id; a card of a ticket that has no run shows no state. */
+  @property({ attribute: false })
+  runs: Record<number, AgentRun> = {};
 
   /** The column's place from the left; picks its colour (see board-style.ts). */
   @property({ type: Number })
@@ -91,7 +96,7 @@ export class EsattoDevOpsColumnElement extends UmbLitElement {
         ${repeat(
           column.cards,
           (card) => card.id,
-          (card) => html`<esatto-devops-card data-id=${card.id} .card=${card}></esatto-devops-card>`,
+          (card) => html`<esatto-devops-card data-id=${card.id} .card=${card} .run=${this.runs[card.id]}></esatto-devops-card>`,
         )}
       </div>
     `;

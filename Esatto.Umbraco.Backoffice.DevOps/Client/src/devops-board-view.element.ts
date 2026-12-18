@@ -9,7 +9,9 @@ import { css, customElement, html, nothing, repeat, state } from '@umbraco-cms/b
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal';
 import type { UmbModalToken } from '@umbraco-cms/backoffice/modal';
-import { createTicket, getBoard, moveTicket } from './api.js';
+import { indexRuns } from './agent.js';
+import type { AgentRun } from './agent.js';
+import { createTicket, getAgentRuns, getBoard, moveTicket } from './api.js';
 import type { Board } from './api.js';
 import { AutoRefresh } from './auto-refresh.js';
 import { applyMove, boardsEqual, filterBoard, locateCard, matchesMoveResult } from './board-model.js';
@@ -30,6 +32,8 @@ interface Drag {
 @customElement('esatto-devops-board-view')
 export class EsattoDevOpsBoardViewElement extends UmbLitElement {
   @state() private _board?: Board;
+  /** Where each ticket on the board is in the agent loop, by ticket id. Tickets that were never handed over are not in it. */
+  @state() private _runs: Record<number, AgentRun> = {};
   @state() private _loadFailed = false;
   @state() private _query = '';
   @state() private _composing = false;
@@ -81,10 +85,22 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
       if (sequence !== this.#loadSequence || this.#drag || this.#movesInFlight > 0) return; // a newer load, or the user started dragging
       if (!(keepIfSame && this._board && boardsEqual(this._board, board))) this._board = board;
       this._loadFailed = false;
+      await this.#loadRuns(board, sequence);
     } catch {
       if (sequence !== this.#loadSequence) return;
       if (!this._board) this._loadFailed = true; // nothing to show: say so on the page
       else if (!quiet) await this.#notify(this.localize.term('esattoDevOps_loadFailed'));
+    }
+  }
+
+  /** The state of every card's delivery, in one call. A failure leaves what was shown: the cards are the board, the state is an extra. */
+  async #loadRuns(board: Board, sequence: number): Promise<void> {
+    try {
+      const runs = indexRuns(await getAgentRuns(board.columns.flatMap((column) => column.cards.map((card) => card.id))));
+      if (sequence !== this.#loadSequence || JSON.stringify(runs) === JSON.stringify(this._runs)) return;
+      this._runs = runs;
+    } catch {
+      // the next refresh tries again
     }
   }
 
@@ -266,6 +282,7 @@ export class EsattoDevOpsBoardViewElement extends UmbLitElement {
         (column) => column.id,
         (column, index) => html`<esatto-devops-column
           .column=${column}
+          .runs=${this._runs}
           .accent=${index}
           .sortable=${!filtering}
           @card-drag-start=${this.#onDragStart}

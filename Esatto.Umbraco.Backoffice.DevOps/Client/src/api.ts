@@ -3,6 +3,9 @@
 // DevOpsApiError, so a view never has to look at HTTP details.
 
 import { umbHttpClient } from '@umbraco-cms/backoffice/http-client';
+import type { AgentRun, AgentStatus } from './agent.js';
+import type { AgentSettings, SaveAgentSettings } from './agent-settings.js';
+import type { MailSettings, SaveMailSettings } from './mail-settings.js';
 import type { TicTacOptions, TicTacOverview, TicTacProjectOption, TicTacTestResult } from './tictac.js';
 
 export interface Card {
@@ -215,9 +218,9 @@ export interface NotificationMail {
 }
 
 export interface NotificationsOverview {
-  /** False when the site has no mail settings (Umbraco:CMS:Global:Smtp): emails are listed as failed. */
+  /** False when there is no mail server (none saved on the tab, and none in Umbraco:CMS:Global:Smtp): emails are listed as failed. */
   emailConfigured: boolean;
-  /** The address emails are sent from, when the site has one. */
+  /** The address emails are sent from, when there is one. */
   fromAddress: string | null;
   events: NotificationEvent[];
   /** The latest emails, newest first. */
@@ -240,3 +243,58 @@ export const sendTestMail = (address: string) => post<TestMailResult>('notificat
 
 /** Puts a failed email back in the queue. Answers with the overview as it is now. */
 export const retryNotificationMail = (id: number) => post<NotificationsOverview>(`notifications/mails/${id}/retry`, undefined);
+
+// The mail server form on the Notifications tab. The password only ever travels from here to the server: no answer carries it.
+
+/** The saved mail server, or (`saved: false`) what a new form starts with while the site's own mail settings are in use. */
+export const getMailSettings = () => get<MailSettings>('notifications/mail-settings');
+
+/** Saves the form. A `null` password keeps the saved one. 400 `MailSettingsInvalid` says what is wrong in `message`. Answers with the saved server. */
+export const saveMailSettings = (settings: SaveMailSettings) => put<MailSettings>('notifications/mail-settings', settings);
+
+/** Forgets the saved mail server and its password; the site's own mail settings are used again. */
+export const removeMailSettings = () => del<MailSettings>('notifications/mail-settings');
+
+// The delivery side (DevOpsAgentController, under agent/): where a ticket is in the agent loop, and what a person can do about it. camelCase
+// mirrors of the C# records (AgentRunView, AgentStatus, AgentSettingsView); the shapes are in agent.ts and agent-settings.ts.
+
+/** Who is signed in, for deciding which actions to offer. The server decides again on every call. */
+export interface AgentMe {
+  isEsatto: boolean;
+}
+
+export const getAgentMe = () => get<AgentMe>('agent/me');
+
+/** The newest run of a ticket, or null when it never had one (the server answers 204). */
+export const getAgentRun = async (ticketId: number): Promise<AgentRun | null> => (await get<AgentRun | '' | undefined>(`agent/run/${ticketId}`)) || null;
+
+/** The most tickets the server answers for in one call (AgentService.RunsMax). */
+export const RUNS_PER_CALL = 500;
+
+/** The newest run of each of the tickets, for a board that shows every card's state; a ticket without a run is left out. Asks in pieces when there are many. */
+export async function getAgentRuns(ticketIds: number[]): Promise<AgentRun[]> {
+  const pieces: number[][] = [];
+  for (let start = 0; start < ticketIds.length; start += RUNS_PER_CALL) pieces.push(ticketIds.slice(start, start + RUNS_PER_CALL));
+
+  const answers = await Promise.all(pieces.map((piece) => get<AgentRun[]>(`agent/runs?${piece.map((id) => `ticketIds=${id}`).join('&')}`)));
+  return answers.flat();
+}
+
+// What a person does about a run. Each answers with the run as it is now; a refusal is a 400 whose `message` is the server's sentence.
+export const handToClaude = (ticketId: number) => post<AgentRun>(`agent/run/${ticketId}/hand`, undefined);
+export const approveChange = (ticketId: number) => post<AgentRun>(`agent/run/${ticketId}/approve`, undefined);
+export const sendBackForChanges = (ticketId: number, comment: string) => post<AgentRun>(`agent/run/${ticketId}/needs-changes`, { comment });
+export const allowOnTest = (ticketId: number) => post<AgentRun>(`agent/run/${ticketId}/allow-test`, undefined);
+export const takeOffTest = (ticketId: number) => post<AgentRun>(`agent/run/${ticketId}/take-off`, undefined);
+
+/** Whether the loop can do its work (Esatto only). */
+export const getAgentStatus = () => get<AgentStatus>('agent/status');
+
+/** Asks for Test to be rebuilt at the next poll (Esatto only). */
+export const rebuildTest = () => post<undefined>('agent/test/rebuild', undefined);
+
+// The Agent settings (Esatto only). The private key only ever travels from here to the server: no answer carries it.
+export const getAgentSettings = () => get<AgentSettings>('agent/settings');
+
+/** Saves the form. A `null` private key keeps the saved one. 400 `AgentSettingsInvalid` says what is wrong in `message`. */
+export const saveAgentSettings = (settings: SaveAgentSettings) => put<AgentSettings>('agent/settings', settings);

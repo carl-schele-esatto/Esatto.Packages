@@ -4,6 +4,9 @@
 
 import { css, customElement, html, nothing, property, repeat } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
+import { stateLabelKey, stateTone } from './agent.js';
+import { deliveryPillStyles } from './agent-style.js';
+import type { AgentRun } from './agent.js';
 import type { Card } from './api.js';
 import { hueOf, initialsOf } from './board-style.js';
 import { showsEffortOnCard } from './effort.js';
@@ -14,6 +17,10 @@ import { showsStatusOnCard, statusHue, statusTextKey } from './status.js';
 export class EsattoDevOpsCardElement extends UmbLitElement {
   @property({ attribute: false })
   card?: Card;
+
+  /** Where the ticket is in the agent loop, when it has been handed to it (set by the column). */
+  @property({ attribute: false })
+  run?: AgentRun;
 
   override connectedCallback() {
     super.connectedCallback();
@@ -69,6 +76,13 @@ export class EsattoDevOpsCardElement extends UmbLitElement {
         </span>
       </div>
       <div class="title">${card.title}</div>
+      ${this.run
+        ? html`<div class="delivery">
+            <span class=${`delivery-pill ${stateTone(this.run.state)}`} title=${this.run.reason ?? ''}>
+              <span class="dot" aria-hidden="true"></span>${this.localize.term(stateLabelKey(this.run.state))}
+            </span>
+          </div>`
+        : nothing}
       ${card.assigneeName
         ? html`<div class="assignee">
             <span class="avatar" style="--h: ${hueOf(card.assigneeName)}" aria-hidden="true">${initialsOf(card.assigneeName)}</span>
@@ -83,7 +97,9 @@ export class EsattoDevOpsCardElement extends UmbLitElement {
     `;
   }
 
-  static override styles = css`
+  static override styles = [
+    deliveryPillStyles,
+    css`
     :host {
       position: relative;
       display: block;
@@ -205,6 +221,10 @@ export class EsattoDevOpsCardElement extends UmbLitElement {
       overflow-wrap: anywhere;
     }
 
+    .delivery {
+      margin-top: var(--uui-size-space-3);
+    }
+
     .assignee {
       display: flex;
       align-items: center;
@@ -254,7 +274,8 @@ export class EsattoDevOpsCardElement extends UmbLitElement {
       font-weight: 600;
       line-height: 1.6;
     }
-  `;
+  `,
+  ];
 }
 
 export default EsattoDevOpsCardElement;

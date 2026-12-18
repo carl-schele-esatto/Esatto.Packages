@@ -15,6 +15,15 @@
       "js": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/lang/en.js"
     },
     {
+      "type": "localization",
+      "alias": "Esatto.Umbraco.Backoffice.DevOps.Localization.Sv",
+      "name": "DevOps (Svenska)",
+      "meta": {
+        "culture": "sv"
+      },
+      "js": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/lang/sv.js"
+    },
+    {
       "type": "section",
       "alias": "Esatto.DevOps",
       "name": "Esatto DevOps Section",
@@ -65,6 +74,9 @@
         {
           "alias": "Umb.Condition.SectionAlias",
           "match": "Esatto.DevOps"
+        },
+        {
+          "alias": "Esatto.DevOps.Condition.IsEsatto"
         }
       ]
     },
@@ -84,8 +96,39 @@
         {
           "alias": "Umb.Condition.SectionAlias",
           "match": "Esatto.DevOps"
+        },
+        {
+          "alias": "Esatto.DevOps.Condition.IsEsatto"
         }
       ]
+    },
+    {
+      "type": "sectionView",
+      "alias": "Esatto.DevOps.Agent",
+      "name": "Esatto DevOps Agent",
+      "element": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-agent-view.js",
+      "elementName": "esatto-devops-agent-view",
+      "weight": 70,
+      "meta": {
+        "label": "#esattoDevOps_agentSettingsTab",
+        "pathname": "agent",
+        "icon": "icon-wand"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Esatto.DevOps"
+        },
+        {
+          "alias": "Esatto.DevOps.Condition.IsEsatto"
+        }
+      ]
+    },
+    {
+      "type": "condition",
+      "alias": "Esatto.DevOps.Condition.IsEsatto",
+      "name": "Esatto DevOps: the person is Esatto",
+      "api": "/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/devops-is-esatto-condition.js"
     },
     {
       "type": "modal",

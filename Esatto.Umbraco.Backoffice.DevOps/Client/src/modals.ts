@@ -12,9 +12,9 @@ export interface DevOpsTicketModalValue {
   changed: boolean;
 }
 
-/** The ticket side panel (Task 12). */
+/** The ticket side panel (Task 12). Sidebar sizes are small 500px, medium 800px, large 1200px; large was too wide on a big screen. */
 export const DEVOPS_TICKET_MODAL = new UmbModalToken<DevOpsTicketModalData, DevOpsTicketModalValue>('Esatto.DevOps.Modal.Ticket', {
-  modal: { type: 'sidebar', size: 'large' },
+  modal: { type: 'sidebar', size: 'medium' },
   value: { changed: false },
 });
 

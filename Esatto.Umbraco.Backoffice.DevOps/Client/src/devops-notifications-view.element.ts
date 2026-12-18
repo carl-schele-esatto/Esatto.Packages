@@ -1,8 +1,9 @@
 // DevOps section → "Notifications" view. Registered as a sectionView in public/umbraco-package.json.
 //
 // Which card events send an email, and to whom: one row per event with a switch, the addresses (one tag each, typed into a box after the
-// tags, as the tags of a card are) and its own Save button. Below that, a
-// button that sends one test email at once, and the log of the latest emails (with a Retry for a failed one).
+// tags, as the tags of a card are) and its own Save button. Below that, two columns: on the left the mail server the emails are sent
+// through (its own element, <esatto-devops-mail-settings>) and a button that sends one test email at once; on the right the log of the
+// latest emails (with a Retry for a failed one). The columns stack, left first, when the tab is narrow.
 //
 // Two kinds of state are kept apart on purpose. `_overview` is what the server last said (the rows, the log, whether email is set up).
 // `_drafts` is what the user has changed in a row and not saved; `_typed` is what is in a row's entry box and is not yet a tag. A refresh, every 15 seconds while the tab is visible, replaces the
@@ -16,6 +17,7 @@ import { getNotifications, retryNotificationMail, saveNotificationEvent, sendTes
 import type { NotificationEvent, NotificationMail, NotificationsOverview } from './api.js';
 import { AutoRefresh } from './auto-refresh.js';
 import { accentFor } from './board-style.js';
+import './devops-mail-settings.element.js'; // registers <esatto-devops-mail-settings>; it fires `mail-settings-change`
 import { describeError, notify } from './notify.js';
 import {
   MAX_RECIPIENTS,
@@ -278,23 +280,27 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
     return isKnownEvent(key) ? this.localize.term(eventTextKey(key)) : key;
   }
 
-  /** The band at the top, as the Board's toolbar: what this tab is, and the mail setup (the sender, or the warning that there is none). */
+  /** The band at the top, as the Board's toolbar: what this tab is, and the sender when mail is set up (the warning that it is not is in the mail server card). */
   #renderHero(overview: NotificationsOverview) {
     return html`<div class="hero" style="--accent: ${accentFor(0)}">
-        <span class="hero-icon" aria-hidden="true"><uui-icon name="icon-message"></uui-icon></span>
-        <div class="hero-text">
-          <h2 class="hero-title">${this.localize.term('esattoDevOps_notificationsTab')}</h2>
-          <p class="hero-intro">${this.localize.term('esattoDevOps_notificationsIntro', MAX_RECIPIENTS)}</p>
-        </div>
-        ${overview.emailConfigured && overview.fromAddress
-          ? html`<div class="hero-aside">
-              <span id="email-from" class="pill ok">${this.localize.term('esattoDevOps_notificationEmailFrom', overview.fromAddress)}</span>
-            </div>`
-          : nothing}
+      <span class="hero-icon" aria-hidden="true"><uui-icon name="icon-message"></uui-icon></span>
+      <div class="hero-text">
+        <h2 class="hero-title">${this.localize.term('esattoDevOps_notificationsTab')}</h2>
+        <p class="hero-intro">${this.localize.term('esattoDevOps_notificationsIntro', MAX_RECIPIENTS)}</p>
       </div>
-      ${overview.emailConfigured
-        ? nothing
-        : html`<div id="email-not-set" class="warning" role="alert">${this.localize.term('esattoDevOps_notificationEmailNotSet')}</div>`}`;
+      ${overview.emailConfigured && overview.fromAddress
+        ? html`<div class="hero-aside">
+            <span id="email-from" class="pill ok">${this.localize.term('esattoDevOps_notificationEmailFrom', overview.fromAddress)}</span>
+          </div>`
+        : nothing}
+    </div>`;
+  }
+
+  /** The mail server card. It tells this tab when the server was saved or removed, so the sender at the top and the warnings follow at once. */
+  #renderMailSettings(overview: NotificationsOverview) {
+    return html`<esatto-devops-mail-settings
+      .emailConfigured=${overview.emailConfigured}
+      @mail-settings-change=${() => void this.#load(true)}></esatto-devops-mail-settings>`;
   }
 
   /** One event as a card of the board: its colour on the left while it is on (grey while it is off), the switch, the addresses, Save. */
@@ -453,12 +459,32 @@ export class EsattoDevOpsNotificationsViewElement extends UmbLitElement {
         : html`<div class="state"><uui-loader aria-label=${this.localize.term('esattoDevOps_notificationsLoading')}></uui-loader></div>`;
     }
 
-    return html`${this.#renderHero(this._overview)}${this.#renderEvents(this._overview)}${this.#renderTest()}${this.#renderMails(this._overview)}`;
+    // The events are full width; below them two columns: the mail server and the test on the left, the log of emails on the right.
+    return html`${this.#renderHero(this._overview)}${this.#renderEvents(this._overview)}
+      <div class="columns">
+        <div class="column" id="column-setup">${this.#renderMailSettings(this._overview)}${this.#renderTest()}</div>
+        <div class="column" id="column-log">${this.#renderMails(this._overview)}</div>
+      </div>`;
   }
 
   static override styles = [
     sectionStyles,
     css`
+      /* two columns while each has room for a form (about 460px), one under the other, the first column first, when it has not */
+      .columns {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+        gap: var(--uui-size-space-5);
+        align-items: start;
+      }
+
+      .column {
+        display: flex;
+        flex-direction: column;
+        gap: var(--uui-size-space-5);
+        min-width: 0;
+      }
+
       /* one event: a card with the switch and its name, the addresses, and Save at the bottom (a refusal beside it) */
       .events {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));

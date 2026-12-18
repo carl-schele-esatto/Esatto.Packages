@@ -17,6 +17,7 @@ interface Extension {
 const manifest = JSON.parse(read('../public/umbraco-package.json')) as { extensions: Extension[] };
 const viteConfig = read('../vite.config.ts');
 const PACKAGE_FOLDER = '/App_Plugins/Esatto.Umbraco.Backoffice.DevOps/';
+const IS_ESATTO = 'Esatto.DevOps.Condition.IsEsatto';
 
 const scriptPaths = (): string[] =>
   manifest.extensions.flatMap((extension) => [extension.element, extension.js, extension.api]).filter((path): path is string => typeof path === 'string');
@@ -63,8 +64,8 @@ describe('the section views', () => {
   const views = manifest.extensions.filter((extension) => extension.type === 'sectionView') as View[];
   const view = (alias: string): View | undefined => views.find((candidate) => candidate.alias === alias);
 
-  it('are the Board, TicTac and Notifications tabs, each with its own pathname and weight, in that order', () => {
-    expect(views.map((candidate) => candidate.alias)).toEqual(['Esatto.DevOps.Board', 'Esatto.DevOps.TicTac', 'Esatto.DevOps.Notifications']);
+  it('are the Board, TicTac, Notifications and Agent tabs, each with its own pathname and weight, in that order', () => {
+    expect(views.map((candidate) => candidate.alias)).toEqual(['Esatto.DevOps.Board', 'Esatto.DevOps.TicTac', 'Esatto.DevOps.Notifications', 'Esatto.DevOps.Agent']);
     expect(new Set(views.map((candidate) => candidate.meta?.pathname)).size).toBe(views.length);
     expect(new Set(views.map((candidate) => candidate.weight)).size).toBe(views.length);
 
@@ -72,9 +73,13 @@ describe('the section views', () => {
     expect(weights).toEqual([...weights].sort((a, b) => b - a));
   });
 
-  it('all show only in the DevOps section', () => {
+  it('all show only in the DevOps section, and all but the Board only to Esatto', () => {
     for (const candidate of views) {
-      expect(candidate.conditions, candidate.alias).toEqual([{ alias: 'Umb.Condition.SectionAlias', match: 'Esatto.DevOps' }]);
+      const esattoOnly = candidate.alias !== 'Esatto.DevOps.Board';
+      expect(candidate.conditions, candidate.alias).toEqual([
+        { alias: 'Umb.Condition.SectionAlias', match: 'Esatto.DevOps' },
+        ...(esattoOnly ? [{ alias: IS_ESATTO }] : []),
+      ]);
     }
   });
 
@@ -99,6 +104,22 @@ describe('the section views', () => {
     expect(viteConfig).toContain("'devops-notifications-view': 'src/devops-notifications-view.element.ts'");
   });
 
+  it('the Agent tab is the fourth, for Esatto, and the element it names is defined by its source file, which is built', () => {
+    const agent = view('Esatto.DevOps.Agent');
+    const source = read('../src/devops-agent-view.element.ts');
+
+    expect(agent).toMatchObject({
+      type: 'sectionView',
+      element: `${PACKAGE_FOLDER}devops-agent-view.js`,
+      elementName: 'esatto-devops-agent-view',
+      weight: 70,
+      meta: { label: '#esattoDevOps_agentSettingsTab', pathname: 'agent' },
+    });
+    expect(source).toContain("@customElement('esatto-devops-agent-view')");
+    expect(viteConfig).toContain("'devops-agent-view': 'src/devops-agent-view.element.ts'");
+    expect(agent?.weight).toBeLessThan(view('Esatto.DevOps.Notifications')?.weight ?? 0);
+  });
+
   it('every tab label is a text the English file has', () => {
     const texts = en.esattoDevOps as Record<string, string>;
     for (const candidate of views) {
@@ -107,6 +128,31 @@ describe('the section views', () => {
       expect(texts[key as string], candidate.alias).toBeTruthy();
     }
     expect(texts.notificationsTab).toBe('Notifications');
+  });
+});
+
+describe('the condition that keeps a tab for Esatto', () => {
+  const condition = manifest.extensions.find((extension) => extension.alias === IS_ESATTO);
+
+  it('is registered as a condition whose code is built and sits in the package', () => {
+    expect(condition?.type).toBe('condition');
+    expect(condition?.api).toBe(`${PACKAGE_FOLDER}devops-is-esatto-condition.js`);
+    expect(viteConfig).toContain("'devops-is-esatto-condition': 'src/devops-is-esatto-condition.ts'");
+  });
+
+  it('is asked of the server (who am I) and is a default export, which is what Umbraco loads from an api path', () => {
+    const source = read('../src/devops-is-esatto-condition.ts');
+
+    expect(source).toContain('export default class');
+    expect(source).toContain('getAgentMe');
+    expect(source).toContain('extends UmbConditionBase');
+  });
+
+  it('keeps the tab while it is not known, and takes it away only when the server says the person is not Esatto', () => {
+    const source = read('../src/devops-is-esatto-condition.ts');
+
+    expect(source).toMatch(/this\.permitted = true;/);
+    expect(source).toMatch(/this\.permitted = isEsatto;/);
   });
 });
 

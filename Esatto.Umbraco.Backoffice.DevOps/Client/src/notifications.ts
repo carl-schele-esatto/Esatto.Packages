@@ -12,6 +12,11 @@ export const NOTIFICATION_EVENTS = [
   'PriorityChanged',
   'CommentAdded',
   'TicketDeleted',
+  'AgentReadyOnTest',
+  'AgentLive',
+  'AgentNeedsChanges',
+  'AgentFailed',
+  'AgentApproved',
 ] as const;
 
 /** What can have happened to an email row (the server's NotificationStates). */

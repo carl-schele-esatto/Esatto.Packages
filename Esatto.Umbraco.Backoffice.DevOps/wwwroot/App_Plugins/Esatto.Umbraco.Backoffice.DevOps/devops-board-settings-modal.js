@@ -1,7 +1,8 @@
 import { css as U, state as y, customElement as R, nothing as k, html as m, repeat as W } from "@umbraco-cms/backoffice/external/lit";
 import { UmbModalBaseElement as x } from "@umbraco-cms/backoffice/modal";
 import { UmbSorterController as q } from "@umbraco-cms/backoffice/sorter";
-import { s as L, i as A, n as B, d as G } from "./notify.js";
+import { b as L } from "./api.js";
+import { i as A, n as B, d as G } from "./notify.js";
 const H = 50;
 function P(t, e, s) {
   const a = [...t];
@@ -210,9 +211,9 @@ _([
 l = _([
   R("esatto-devops-board-settings-modal")
 ], l);
-const j = l;
+const tt = l;
 export {
   l as EsattoDevOpsBoardSettingsModalElement,
-  j as default
+  tt as default
 };
 //# sourceMappingURL=devops-board-settings-modal.js.map

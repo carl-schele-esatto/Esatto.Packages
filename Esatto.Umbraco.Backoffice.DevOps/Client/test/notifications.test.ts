@@ -56,6 +56,16 @@ describe('the events', () => {
     expect(textOf(eventTextKey('PriorityChanged'))).toBe("A card's priority changes");
     expect(textOf(eventTextKey('CommentAdded'))).toBe('A comment is added to a card');
     expect(textOf(eventTextKey('TicketDeleted'))).toBe('A card is deleted');
+    expect(textOf(eventTextKey('AgentReadyOnTest'))).toBe('A change is ready for the client to review on Test');
+    expect(textOf(eventHintKey('AgentReadyOnTest'))).toBe('Sent in Swedish, with the Test links. Meant for the client.');
+    expect(textOf(eventTextKey('AgentLive'))).toBe('A change the client approved is live');
+    expect(textOf(eventHintKey('AgentLive'))).toBe('Sent in Swedish. Meant for the client.');
+    expect(textOf(eventTextKey('AgentNeedsChanges'))).toBe('The client asks for changes to a change on Test');
+    expect(textOf(eventHintKey('AgentNeedsChanges'))).toBe('Sent in English, with what the client wrote. Meant for Esatto.');
+    expect(textOf(eventTextKey('AgentFailed'))).toBe('A run could not be finished');
+    expect(textOf(eventHintKey('AgentFailed'))).toBe('Sent in English, with the reason. Meant for Esatto.');
+    expect(textOf(eventTextKey('AgentApproved'))).toBe('The client approved a change on Test');
+    expect(textOf(eventHintKey('AgentApproved'))).toBe('Sent in English. Meant for Esatto, who may still have to approve the pull request.');
   });
 
   it('get their text keys from the event key', () => {

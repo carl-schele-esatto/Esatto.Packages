@@ -247,6 +247,57 @@ describe('the notification endpoints', () => {
     expect(lastCall('post')).toMatchObject({ url: `${BASE}/notifications/mails/12/retry`, security, throwOnError: false });
   });
 
+  describe('the mail server', () => {
+    const settings = {
+      saved: true,
+      host: 'send.one.com',
+      port: 587,
+      security: 'StartTls',
+      username: 'devops@example.com',
+      hasPassword: true,
+      fromAddress: 'devops@example.com',
+      fromName: 'Esatto DevOps',
+    };
+
+    it('getMailSettings reads the saved server (never a password)', async () => {
+      client.get.mockResolvedValue(ok(settings));
+
+      expect(await api.getMailSettings()).toEqual(settings);
+      expect(lastCall('get')).toMatchObject({ url: `${BASE}/notifications/mail-settings`, security, throwOnError: false });
+    });
+
+    it('saveMailSettings puts the form (the password in the body, null to keep the saved one) and answers with the saved server', async () => {
+      client.put.mockResolvedValue(ok(settings));
+      const request = { host: 'send.one.com', port: 587, security: 'StartTls', username: 'devops@example.com', password: null, fromAddress: 'devops@example.com', fromName: '' };
+
+      expect(await api.saveMailSettings(request)).toEqual(settings);
+      expect(lastCall('put')).toMatchObject({
+        url: `${BASE}/notifications/mail-settings`,
+        body: request,
+        headers: { 'Content-Type': 'application/json' },
+        security,
+        throwOnError: false,
+      });
+    });
+
+    it('removeMailSettings deletes the saved server and answers with the empty form', async () => {
+      client.delete.mockResolvedValue(ok({ ...settings, saved: false, host: '' }));
+
+      expect(await api.removeMailSettings()).toMatchObject({ saved: false });
+      expect(lastCall('delete')).toMatchObject({ url: `${BASE}/notifications/mail-settings`, security, throwOnError: false });
+    });
+
+    it('a refusal keeps the error name and the sentence for the form', async () => {
+      client.put.mockResolvedValue(failed({ error: 'MailSettingsInvalid', message: "Enter the mail server's name on its own, like send.one.com (no smtp://, port or path)." }, 400));
+
+      await expect(api.saveMailSettings({ host: 'smtp://x', port: 587, security: 'StartTls', username: '', password: null, fromAddress: 'a@example.com', fromName: '' })).rejects.toMatchObject({
+        status: 400,
+        code: 'MailSettingsInvalid',
+        message: "Enter the mail server's name on its own, like send.one.com (no smtp://, port or path).",
+      });
+    });
+  });
+
   it('a refusal keeps the server error name and sentence (shown under the row)', async () => {
     client.put.mockResolvedValue(failed({ error: 'InvalidRecipient', message: '"nobody" is not a valid email address.' }, 400));
 
@@ -255,5 +306,84 @@ describe('the notification endpoints', () => {
       code: 'InvalidRecipient',
       message: '"nobody" is not a valid email address.',
     });
+  });
+});
+
+describe('the delivery endpoints (the agent)', () => {
+  const AGENT = `${BASE}/agent`;
+  const json = { 'Content-Type': 'application/json' };
+
+  it('getMe asks who is signed in', async () => {
+    client.get.mockResolvedValue(ok({ isEsatto: true }));
+
+    expect(await api.getAgentMe()).toEqual({ isEsatto: true });
+    expect(lastCall('get')).toMatchObject({ url: `${AGENT}/me`, security, throwOnError: false });
+  });
+
+  it('getRun asks for the newest run of a ticket, and a ticket that never had one (204) is null', async () => {
+    client.get.mockResolvedValueOnce(ok({ runId: 3, state: 'Working' }));
+    expect(await api.getAgentRun(7)).toEqual({ runId: 3, state: 'Working' });
+    expect(lastCall('get')).toMatchObject({ url: `${AGENT}/run/7` });
+
+    client.get.mockResolvedValueOnce(ok(undefined, 204));
+    expect(await api.getAgentRun(8)).toBeNull();
+    client.get.mockResolvedValueOnce(ok('', 204));
+    expect(await api.getAgentRun(9)).toBeNull();
+  });
+
+  it('getRuns asks for every card in one call, in pieces of at most 500 tickets, and asks for nothing when there are no tickets', async () => {
+    client.get.mockResolvedValue(ok([]));
+    expect(await api.getAgentRuns([])).toEqual([]);
+    expect(client.get).not.toHaveBeenCalled();
+
+    client.get.mockResolvedValueOnce(ok([{ runId: 1 }]));
+    expect(await api.getAgentRuns([3, 4])).toEqual([{ runId: 1 }]);
+    expect(lastCall('get')).toMatchObject({ url: `${AGENT}/runs?ticketIds=3&ticketIds=4` });
+
+    client.get.mockReset();
+    client.get.mockResolvedValueOnce(ok([{ runId: 1 }])).mockResolvedValueOnce(ok([{ runId: 2 }]));
+    const many = Array.from({ length: 501 }, (_, index) => index + 1);
+    expect(await api.getAgentRuns(many)).toEqual([{ runId: 1 }, { runId: 2 }]);
+    expect(client.get).toHaveBeenCalledTimes(2);
+    expect((client.get.mock.calls[1][0] as Call).url).toBe(`${AGENT}/runs?ticketIds=501`);
+  });
+
+  it('hand, approve, allow-test and take-off post to the ticket s run, and needs-changes sends what the client wrote', async () => {
+    client.post.mockResolvedValue(ok({ runId: 3 }));
+
+    await api.handToClaude(7);
+    expect(lastCall('post')).toMatchObject({ url: `${AGENT}/run/7/hand`, security, throwOnError: false });
+    await api.approveChange(7);
+    expect(lastCall('post')).toMatchObject({ url: `${AGENT}/run/7/approve` });
+    await api.allowOnTest(7);
+    expect(lastCall('post')).toMatchObject({ url: `${AGENT}/run/7/allow-test` });
+    await api.takeOffTest(7);
+    expect(lastCall('post')).toMatchObject({ url: `${AGENT}/run/7/take-off` });
+    await api.sendBackForChanges(7, 'Knappen ska vara blå');
+    expect(lastCall('post')).toMatchObject({ url: `${AGENT}/run/7/needs-changes`, body: { comment: 'Knappen ska vara blå' }, headers: json });
+  });
+
+  it('the status, the rebuild of Test and the settings go where the server has them', async () => {
+    client.get.mockResolvedValue(ok({ configured: true }));
+    client.post.mockResolvedValue({ data: undefined, response: { status: 204 } });
+    client.put.mockResolvedValue(ok({ saved: true }));
+
+    await api.getAgentStatus();
+    expect(lastCall('get')).toMatchObject({ url: `${AGENT}/status` });
+    await api.rebuildTest();
+    expect(lastCall('post')).toMatchObject({ url: `${AGENT}/test/rebuild` });
+    await api.getAgentSettings();
+    expect(lastCall('get')).toMatchObject({ url: `${AGENT}/settings` });
+    await api.saveAgentSettings({ repository: 'esatto-ab/lindahls' } as never);
+    expect(lastCall('put')).toMatchObject({ url: `${AGENT}/settings`, body: { repository: 'esatto-ab/lindahls' }, headers: json });
+  });
+
+  it('a refusal comes out as one DevOpsApiError with the server s code and sentence', async () => {
+    client.post.mockResolvedValue(failed({ error: 'AgentRunState', message: 'That change is not on Test, so there is nothing to approve.' }, 400));
+
+    const error = await api.approveChange(7).catch((failure: unknown) => failure);
+
+    expect(error).toBeInstanceOf(DevOpsApiError);
+    expect(error).toMatchObject({ status: 400, code: 'AgentRunState', message: 'That change is not on Test, so there is nothing to approve.' });
   });
 });

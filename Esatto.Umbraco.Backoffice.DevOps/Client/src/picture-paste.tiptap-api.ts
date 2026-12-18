@@ -21,6 +21,7 @@ import {
   isTooLargeToTry,
 } from './pictures.js';
 import type { PictureProblem } from './pictures.js';
+import { isPlainLeftClick, openPictureLightbox } from './picture-lightbox.js';
 
 /**
  * The picture node: only what the server keeps (`src` and `alt`), and only pictures the server would keep: stored in the text, of one of the four
@@ -189,52 +190,29 @@ const PasteAndDrop = Extension.create({
 });
 
 /**
- * A picture is a thumbnail until it is clicked, which opens it up (it becomes the selected node, and the cursor over it turns to zoom-out).
- * Clicking it again closes it: the editor itself leaves an already selected picture selected, so the zoom-out cursor would promise
- * something that never happens. Closing it puts the cursor in the text after the picture (a paragraph is made there when the picture is
- * the last thing in the field), which un-selects it.
+ * A picture is a thumbnail in the text; a plain click opens it in the lightbox (picture-lightbox.ts), as large as the screen allows over a
+ * dimmed page. The click still selects the picture as well (the editor does that on its own, the outline shows it), so Delete removes it, and
+ * when the lightbox closes the focus is back in the editor.
  */
-const PictureToggle = Extension.create({
-  name: 'esattoPictureToggle',
+const PictureLightbox = Extension.create({
+  name: 'esattoPictureLightbox',
 
   onCreate() {
-    const editor = this.editor;
-    const dom = editor.view.dom;
-    let openedBeforeClick: HTMLElement | undefined;
-
-    // The editor selects a clicked picture while the button comes up, before the click event: what was open has to be noted at mouse down.
-    dom.addEventListener(
-      'mousedown',
-      (event: MouseEvent) => {
-        openedBeforeClick = undefined;
-        const target = event.target;
-        if (!(target instanceof HTMLImageElement) || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
-        const selection = editor.state.selection as { node?: { type: { name: string } }; from: number };
-        if (selection.node?.type.name === 'image' && editor.view.nodeDOM(selection.from) === target) openedBeforeClick = target;
-      },
-      { capture: true },
-    );
-
-    dom.addEventListener('click', (event: MouseEvent) => {
-      const picture = openedBeforeClick;
-      openedBeforeClick = undefined;
-      if (!picture || event.target !== picture || editor.isDestroyed) return;
-
-      const after = editor.state.selection.to;
-      if (editor.state.doc.nodeAt(after)?.isTextblock) editor.commands.setTextSelection(after + 1);
-      else editor.chain().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run();
+    this.editor.view.dom.addEventListener('click', (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLImageElement && isPlainLeftClick(event)) openPictureLightbox(target.src, target.alt);
     });
   },
 });
 
 export default class EsattoDevOpsPicturesExtensionApi extends UmbTiptapExtensionApiBase {
   getTiptapExtensions() {
-    return [Picture, PasteAndDrop, PictureToggle];
+    return [Picture, PasteAndDrop, PictureLightbox];
   }
 
   override getStyles() {
     return css`
-      /* A screenshot is often as wide as the whole panel; it is shown as a thumbnail and opens up to the full width when it is selected. */
+      /* A screenshot is often as wide as the whole panel; it is shown as a thumbnail, and a click opens it in the lightbox. */
       img {
         display: block;
         width: auto;
@@ -247,8 +225,6 @@ export default class EsattoDevOpsPicturesExtensionApi extends UmbTiptapExtension
       }
 
       img.ProseMirror-selectednode {
-        max-height: none;
-        cursor: zoom-out;
         outline: 3px solid var(--uui-color-focus);
       }
     `;
