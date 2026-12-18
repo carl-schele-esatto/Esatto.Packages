@@ -1,0 +1,75 @@
+# The check every pull request into main has to pass (main's protection requires a status called `pr-check`). The job is named pr-check: the
+# site looks for that name among the checks of the pull request, and made by GitHub Actions.
+#
+# It builds the change on its own against main, not with the other changes that are waiting for Test: a change must stand by itself, because
+# it is merged by itself.
+#
+# A pull request from the agent (a branch called automate/ticket-N) is also held to the hard rules again, whoever pushed to it last, with a
+# copy of the rules and of the script taken from main, which the change cannot have edited.
+
+name: pr-check
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+env:
+  # ---- the site this kit is installed in -------------------------------------------------------------------------------------------------
+  SOLUTION: Lindahls.slnx
+
+jobs:
+  pr-check:
+    name: pr-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the kit from the branch it goes into
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: _kit
+          sparse-checkout: .github/agent
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Keep the kit where the change cannot reach it
+        run: |
+          set -euo pipefail
+          mv _kit/.github/agent "$RUNNER_TEMP/kit"
+          rm -rf _kit
+          echo "KIT=$RUNNER_TEMP/kit" >> "$GITHUB_ENV"
+
+      - name: Hold an agent's change to the hard rules
+        if: ${{ startsWith(github.head_ref, 'automate/ticket-') }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: node "$KIT/scripts/hard-rules.mjs" --rules "$KIT/default-rules.json" --base "origin/${BASE_BRANCH}" --head "$HEAD_SHA"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        uses: ./.github/actions/restore
+        with:
+          solution: ${{ env.SOLUTION }}
+          feed-token: ${{ github.token }}
+
+      - name: Build
+        run: dotnet build "$SOLUTION" --configuration Release --no-restore

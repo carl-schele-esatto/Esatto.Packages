@@ -1,0 +1,288 @@
+# Rebuild Test (contract C4). The site starts it with the set of changes Test is to hold: main plus every change that has joined, in the order
+# they joined. It builds the `test` branch from them, deploys it to the Test environment of Umbraco Cloud, looks at the pages, and says what
+# happened as the check run `agent-test-rebuild` on the commit this run is for. The site finds it by its title, `test-rebuild <set id>`.
+#
+# One rebuild at a time: a rebuild that is asked for while one is running waits (concurrency below). Test is thrown away and made again each
+# time, so nothing is to be edited on Test that is not in the repository: content and schema changes made on Test are lost at the next rebuild.
+
+name: test-rebuild
+run-name: test-rebuild ${{ inputs.set_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      set_id:
+        description: The id of the set of changes (twelve lowercase hex characters)
+        required: true
+        type: string
+      branches:
+        description: 'The changes, in the order they joined, as JSON: [{"ticketId":1,"branch":"automate/ticket-1","sha":"..."}]'
+        required: true
+        type: string
+      smoke_pages:
+        description: 'The pages to look at after the deploy, as JSON: ["/", "/om-oss"]'
+        required: true
+        type: string
+
+concurrency:
+  group: test-deploy
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  # ---- the site this kit is installed in -------------------------------------------------------------------------------------------------
+  SOLUTION: Lindahls.slnx
+  SITE_DIR: Lindahls
+  PROJECT_ID: 055c8055-c30c-4f5a-96a4-b1315c967a6f
+  # The Test environment of the project, and where it is on the web, are set as repository variables: TEST_ENVIRONMENT_ALIAS, TEST_SITE_URL.
+
+jobs:
+  # ------------------------------------------------------------------------------------------------------------------------------------
+  build:
+    name: build the set
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+    outputs:
+      built: ${{ steps.pack.outcome == 'success' }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # The scripts that build and pack are main's, taken before any change is merged in, so that no change can alter how it is built.
+      - name: Keep main's scripts where the set cannot reach them
+        run: |
+          set -euo pipefail
+          cp -r .github/agent "$RUNNER_TEMP/kit"
+          cp -r devops "$RUNNER_TEMP/devops"
+          cp cloud.zipignore cloud.gitignore "$RUNNER_TEMP/"
+          echo "KIT=$RUNNER_TEMP/kit" >> "$GITHUB_ENV"
+          echo "DEVOPS=$RUNNER_TEMP/devops" >> "$GITHUB_ENV"
+
+      - name: Check the inputs
+        env:
+          SET_ID: ${{ inputs.set_id }}
+        run: node "$KIT/scripts/check-inputs.mjs" --need SET_ID
+
+      - name: Build the test branch from main and the changes
+        id: merge
+        env:
+          BRANCHES: ${{ inputs.branches }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$BRANCHES" > "$RUNNER_TEMP/branches.json"
+          node "$KIT/scripts/build-test-branch.mjs" --branches-file "$RUNNER_TEMP/branches.json" --base main --out "$RUNNER_TEMP/build.json"
+          node "$KIT/scripts/agent-text.mjs" count-set --file "$RUNNER_TEMP/build.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: test-build-result
+          path: ${{ runner.temp }}/build.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        uses: ./.github/actions/restore
+        with:
+          solution: ${{ env.SOLUTION }}
+          feed-token: ${{ github.token }}
+
+      - name: Build, as a check that the changes work together
+        run: dotnet build "$SOLUTION" --configuration Release --no-restore
+
+      - name: Pack what Cloud is sent
+        id: pack
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BUILD_INFO_TARGET: test
+        run: |
+          set -euo pipefail
+          node "$DEVOPS/write-build-info.mjs" --out "$SITE_DIR/build-info.json"
+          cp "$RUNNER_TEMP/cloud.gitignore" .gitignore
+          zip -qr "$RUNNER_TEMP/sources.zip" . -x@"$RUNNER_TEMP/cloud.zipignore"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-sources
+          path: ${{ runner.temp }}/sources.zip
+          if-no-files-found: error
+          retention-days: 3
+
+      # The branch is kept on GitHub so that what is on Test can be seen and compared. It is made again each time, so it is pushed over the old one.
+      - name: Make a token for the App
+        id: app
+        uses: actions/create-github-app-token@v2 # pin-after-spike
+        with:
+          app-id: ${{ vars.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Push the test branch
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          echo "::add-mask::${auth#AUTHORIZATION: basic }"
+          git -c core.hooksPath=/dev/null -c "http.extraheader=${auth}" push --force origin test
+
+  # ------------------------------------------------------------------------------------------------------------------------------------
+  deploy:
+    name: deploy to Test and look at it
+    needs: build
+    if: ${{ needs.build.outputs.built == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      deployed: ${{ steps.wait.outcome == 'success' }}
+    steps:
+      - name: Take main's scripts
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: |
+            .github/agent
+            devops/powershell
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check the inputs
+        env:
+          SET_ID: ${{ inputs.set_id }}
+          TEST_ENVIRONMENT_ALIAS: ${{ vars.TEST_ENVIRONMENT_ALIAS }}
+        run: node .github/agent/scripts/check-inputs.mjs --need SET_ID,TEST_ENVIRONMENT_ALIAS
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-sources
+          path: ${{ runner.temp }}/sources
+
+      - name: Send the artifact to Umbraco Cloud
+        id: artifact
+        shell: pwsh
+        env:
+          UMBRACO_CLOUD_API_KEY: ${{ secrets.UMBRACO_CLOUD_API_KEY }}
+          SET_ID: ${{ inputs.set_id }}
+        run: |
+          ./devops/powershell/Add-DeploymentArtifact.ps1 -ProjectId $env:PROJECT_ID -ApiKey $env:UMBRACO_CLOUD_API_KEY `
+            -FilePath "$env:RUNNER_TEMP/sources/sources.zip" -Description "Test set $env:SET_ID" -Version "test-$env:SET_ID" -PipelineVendor GITHUB
+
+      - name: Start the deployment
+        id: start
+        shell: pwsh
+        env:
+          UMBRACO_CLOUD_API_KEY: ${{ secrets.UMBRACO_CLOUD_API_KEY }}
+          ARTIFACT_ID: ${{ steps.artifact.outputs.artifactId }}
+          TARGET_ENVIRONMENT_ALIAS: ${{ vars.TEST_ENVIRONMENT_ALIAS }}
+          SET_ID: ${{ inputs.set_id }}
+        run: |
+          ./devops/powershell/Start-Deployment.ps1 -ProjectId $env:PROJECT_ID -ApiKey $env:UMBRACO_CLOUD_API_KEY -ArtifactId $env:ARTIFACT_ID `
+            -TargetEnvironmentAlias $env:TARGET_ENVIRONMENT_ALIAS -CommitMessage "Test set $env:SET_ID" `
+            -SkipPreserveUmbracoCloudJson $false -NoBuildAndRestore $false -SkipVersionCheck $false -RunSchemaExtraction $true -PipelineVendor GITHUB
+
+      - name: Wait for the deployment
+        id: wait
+        shell: pwsh
+        env:
+          UMBRACO_CLOUD_API_KEY: ${{ secrets.UMBRACO_CLOUD_API_KEY }}
+          DEPLOYMENT_ID: ${{ steps.start.outputs.deploymentId }}
+        run: ./devops/powershell/Test-DeploymentStatus.ps1 -ProjectId $env:PROJECT_ID -ApiKey $env:UMBRACO_CLOUD_API_KEY -DeploymentId $env:DEPLOYMENT_ID
+
+      - name: Look at the pages
+        id: smoke
+        if: ${{ steps.wait.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          SMOKE_PAGES: ${{ inputs.smoke_pages }}
+          TEST_SITE_URL: ${{ vars.TEST_SITE_URL }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$SMOKE_PAGES" > "$RUNNER_TEMP/pages.json"
+          mkdir -p "$RUNNER_TEMP/smoke"
+          node .github/agent/scripts/smoke-check.mjs --base "$TEST_SITE_URL" --pages-file "$RUNNER_TEMP/pages.json" --out "$RUNNER_TEMP/smoke/smoke.json"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: test-smoke-result
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ------------------------------------------------------------------------------------------------------------------------------------
+  report:
+    name: say what happened
+    needs: [build, deploy]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Take the kit from main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: .github/agent
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check the inputs
+        env:
+          SET_ID: ${{ inputs.set_id }}
+        run: node .github/agent/scripts/check-inputs.mjs --need SET_ID
+
+      - name: Make a token for the App
+        id: app
+        uses: actions/create-github-app-token@v2 # pin-after-spike
+        with:
+          app-id: ${{ vars.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          permission-checks: write
+
+      - name: Get what the build and the look at the pages left behind
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-*-result
+          path: ${{ runner.temp }}/results
+          merge-multiple: true
+
+      # Whatever step the rebuild stopped at, the site is told: what did not happen is said as "no", never left out.
+      - name: Say it
+        env:
+          RESULT_TOKEN: ${{ steps.app.outputs.token }}
+          SET_ID: ${{ inputs.set_id }}
+          DEPLOYED: ${{ needs.deploy.outputs.deployed == 'true' }}
+        run: |
+          set -euo pipefail
+          results="$RUNNER_TEMP/results"
+          mkdir -p "$results"
+          node .github/agent/scripts/assemble-test-result.mjs --set-id "$SET_ID" --deployed "$DEPLOYED" \
+            --build "$results/build.json" --smoke "$results/smoke.json" --out "$RUNNER_TEMP/test-result.json"
+          node .github/agent/scripts/results.mjs post --repo "$GITHUB_REPOSITORY" --name agent-test-rebuild --conclusion auto --json "$RUNNER_TEMP/test-result.json" --sha "$GITHUB_SHA"

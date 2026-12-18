@@ -1,0 +1,577 @@
+# One round of an agent run: write → publish → review → report. Called twice by agent.yml.
+#
+# The point of the four jobs is who holds what:
+#   write    runs Claude. It has the Anthropic key and a read-only token, and nothing that can write to GitHub. It leaves a patch and a result.
+#   publish  runs no model. It checks the patch against the hard rules, and only then pushes it, opens the pull request and posts agent-writer,
+#            all as the GitHub App. The kit's scripts it runs come from main, never from the change.
+#   review   runs Codex. It has the OpenAI key (handed to the action only, never in the environment) and a read-only token.
+#   report   runs no model. It reads what the reviewer said, makes it a verdict that fails closed, and posts agent-review as the App.
+# So whatever a ticket, a picture or the code tells a model to do, a model cannot push, merge, post a result or touch a secret of GitHub.
+#
+# Not proven to run until Phase 4 of the plan: the names of the inputs of the Codex action and the flags of Claude Code are as documented, and
+# SPIKES.md (4 and 5) is where they are tried.
+
+name: agent-round
+
+on:
+  workflow_call:
+    inputs:
+      round:
+        type: number
+        required: true
+      run_id:
+        type: string
+        required: true
+      ticket_id:
+        type: string
+        required: true
+      site_url:
+        type: string
+        required: true
+      max_minutes:
+        type: string
+        required: true
+      max_usd:
+        type: string
+        required: true
+      branch_head:
+        description: Round two only. The commit the branch is at, which the writer goes on from.
+        type: string
+        required: false
+        default: ''
+      findings_artifact:
+        description: Round two only. The artifact with what the reviewer found in round one.
+        type: string
+        required: false
+        default: ''
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+      OPENAI_API_KEY:
+        required: true
+      AGENT_APP_PRIVATE_KEY:
+        required: true
+      BRIEF_TOKEN:
+        description: The writer's token for the brief. Short-lived, for this run only.
+        required: true
+      REVIEWER_TOKEN:
+        description: The reviewer's token for the brief. Short-lived, for this run only.
+        required: true
+    outputs:
+      verdict:
+        description: What the reviewer decided in this round (approve, changes or escalate), or nothing if there was no review.
+        value: ${{ jobs.report.outputs.verdict }}
+      head_sha:
+        description: The commit the pull request is at.
+        value: ${{ jobs.publish.outputs.head_sha }}
+
+permissions: {}
+
+env:
+  # ---- the site this kit is installed in -------------------------------------------------------------------------------------------------
+  SOLUTION: Lindahls.slnx
+  BASE_BRANCH: main
+  BRANCH_PREFIX: automate/ticket-
+
+jobs:
+  # ------------------------------------------------------------------------------------------------------------------------------------
+  write:
+    name: write (round ${{ inputs.round }})
+    runs-on: ubuntu-24.04
+    # The longest Claude may be given (240 minutes, the site's top limit) and what is done before and after it.
+    timeout-minutes: 270
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+      base_sha: ${{ steps.collect.outputs.base_sha }}
+    steps:
+      - name: Take the kit from main
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          path: _kit
+          sparse-checkout: .github/agent
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Keep the kit where nothing after this can change it
+        run: |
+          set -euo pipefail
+          mv _kit/.github/agent "$RUNNER_TEMP/kit"
+          rm -rf _kit
+          echo "KIT=$RUNNER_TEMP/kit" >> "$GITHUB_ENV"
+
+      - name: Check the inputs
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          TICKET_ID: ${{ inputs.ticket_id }}
+          SITE_URL: ${{ inputs.site_url }}
+          MAX_MINUTES: ${{ inputs.max_minutes }}
+          MAX_USD: ${{ inputs.max_usd }}
+          ROUND: ${{ inputs.round }}
+          BRANCH_HEAD: ${{ inputs.branch_head }}
+          TOKEN: ${{ secrets.BRIEF_TOKEN }}
+        run: node "$KIT/scripts/check-inputs.mjs" --need RUN_ID,TICKET_ID,SITE_URL,MAX_MINUTES,MAX_USD,ROUND,TOKEN --mask TOKEN
+
+      - name: Check out the code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch_head != '' && inputs.branch_head || env.BASE_BRANCH }}
+          persist-credentials: false
+
+      # The writer builds nothing and runs nothing, so it has no .NET and no package feed (and no feed token). The review job builds the change.
+      - name: Get what the reviewer found in round one
+        if: ${{ inputs.findings_artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.findings_artifact }}
+          path: ${{ runner.temp }}/previous
+
+      - name: Fetch the brief and make the prompt
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          SITE_URL: ${{ inputs.site_url }}
+          TOKEN: ${{ secrets.BRIEF_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/agent"
+          curl --fail-with-body --silent --show-error --max-time 60 --max-filesize 30000000 \
+            --retry 10 --retry-delay 15 --retry-connrefused --retry-max-time 300 \
+            --header "Authorization: Bearer ${TOKEN}" \
+            --output "$RUNNER_TEMP/brief.json" \
+            "${SITE_URL}/esatto-devops/agent/brief?run=${RUN_ID}"
+          # The pictures are put in the folder Claude works in, so that it reads them by a path it is given, and git is told to leave them out of the change.
+          printf '/.agent-pictures/\n' >> .git/info/exclude
+          args=()
+          if [ -f "$RUNNER_TEMP/previous/review-result.json" ]; then args+=(--findings "$RUNNER_TEMP/previous/review-result.json"); fi
+          node "$KIT/scripts/agent-text.mjs" prepare --brief "$RUNNER_TEMP/brief.json" --role writer \
+            --out-dir "$RUNNER_TEMP/agent" --template "$KIT/prompts/writer.md" --pictures-dir "$GITHUB_WORKSPACE/.agent-pictures" "${args[@]}"
+
+      - name: Install Claude Code
+        env:
+          CLAUDE_CODE_VERSION: ${{ vars.CLAUDE_CODE_VERSION }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$CLAUDE_CODE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Set the repository variable CLAUDE_CODE_VERSION to the version of Claude Code to use, like 2.1.217 (AgentKit/SPIKES.md, spike 4)."
+            exit 1
+          fi
+          npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+      # Claude gets its key and nothing else: no GitHub token is in this job's environment, and the one the checkout used was not kept.
+      # It may read the work and edit what the hard rules allow, and nothing else: it has no shell, so it cannot run code (claude-settings.json).
+      - name: Let Claude make the change
+        id: claude
+        continue-on-error: true
+        timeout-minutes: ${{ fromJSON(inputs.max_minutes) }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
+          DISABLE_AUTOUPDATER: '1'
+          MAX_USD: ${{ inputs.max_usd }}
+        run: |
+          set +e -uo pipefail
+          cd "$GITHUB_WORKSPACE"
+          claude -p --bare --output-format json --max-turns 60 --max-budget-usd "$MAX_USD" --permission-mode dontAsk \
+            --settings "$KIT/claude-settings.json" \
+            < "$RUNNER_TEMP/agent/prompt.md" > "$RUNNER_TEMP/claude.json" 2> "$RUNNER_TEMP/claude.err" \
+            || echo "Claude Code ended with exit code $?"
+          tail -n 20 "$RUNNER_TEMP/claude.err" || true
+
+      - name: Collect the change and what the writer said
+        id: collect
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          ROUND: ${{ inputs.round }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p "$RUNNER_TEMP/out"
+          git add -A
+          base_sha="$(git rev-parse HEAD)"
+          if git diff --cached --quiet; then changed=false; else changed=true; fi
+          git diff --cached --binary > "$RUNNER_TEMP/out/change.patch"
+          node "$KIT/scripts/agent-text.mjs" writer-result --claude "$RUNNER_TEMP/claude.json" --run-id "$RUN_ID" --changed "$changed" \
+            --out "$RUNNER_TEMP/out/writer-result.json"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          node "$KIT/scripts/agent-text.mjs" say --file "$RUNNER_TEMP/out/writer-result.json" --label Writer --round "$ROUND" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: writer-${{ inputs.round }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 7
+
+  # ------------------------------------------------------------------------------------------------------------------------------------
+  publish:
+    name: publish (round ${{ inputs.round }})
+    needs: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      head_sha: ${{ steps.where.outputs.head_sha }}
+      reviewable: ${{ steps.verify.outputs.publish }}
+    steps:
+      - name: Take the kit from main
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          path: _kit
+          sparse-checkout: .github/agent
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Keep the kit where nothing after this can change it
+        run: |
+          set -euo pipefail
+          mv _kit/.github/agent "$RUNNER_TEMP/kit"
+          rm -rf _kit
+          echo "KIT=$RUNNER_TEMP/kit" >> "$GITHUB_ENV"
+
+      - name: Check the inputs
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          TICKET_ID: ${{ inputs.ticket_id }}
+          SITE_URL: ${{ inputs.site_url }}
+          ROUND: ${{ inputs.round }}
+          BRANCH_HEAD: ${{ inputs.branch_head }}
+          TOKEN: ${{ secrets.BRIEF_TOKEN }}
+        run: node "$KIT/scripts/check-inputs.mjs" --need RUN_ID,TICKET_ID,SITE_URL,ROUND,TOKEN --mask TOKEN
+
+      - name: Make a token for the App
+        id: app
+        uses: actions/create-github-app-token@v2 # pin-after-spike
+        with:
+          app-id: ${{ vars.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: write
+
+      - name: Check out the commit the writer started from
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.write.outputs.base_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: writer-${{ inputs.round }}
+          path: ${{ runner.temp }}/writer
+
+      - name: Fetch the brief, for its rules
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          SITE_URL: ${{ inputs.site_url }}
+          TOKEN: ${{ secrets.BRIEF_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error --max-time 60 --max-filesize 30000000 \
+            --retry 10 --retry-delay 15 --retry-connrefused --retry-max-time 300 \
+            --header "Authorization: Bearer ${TOKEN}" \
+            --output "$RUNNER_TEMP/brief.json" \
+            "${SITE_URL}/esatto-devops/agent/brief?run=${RUN_ID}"
+
+      # The patch is the writer's, so it is not trusted: it is applied to a clean checkout, committed with hooks off, and the commit is held to the
+      # rules by a script that is not the change's. Anything wrong turns the writer's result into "cannot" with the reason.
+      - name: Apply the change and hold it to the rules
+        id: verify
+        env:
+          TICKET_ID: ${{ inputs.ticket_id }}
+          RUN_ID: ${{ inputs.run_id }}
+          ROUND: ${{ inputs.round }}
+          BASE_SHA: ${{ needs.write.outputs.base_sha }}
+        run: |
+          set +e -uo pipefail
+          out="$RUNNER_TEMP/writer"
+          final="$RUNNER_TEMP/final.json"
+          cp "$out/writer-result.json" "$final"
+          refuse() { printf '%s' "$1" > "$RUNNER_TEMP/reason.txt"; node "$KIT/scripts/agent-text.mjs" refuse --result "$final" --reason-file "$RUNNER_TEMP/reason.txt" --out "$final"; git reset --hard --quiet "$BASE_SHA"; }
+
+          if [ "$(node "$KIT/scripts/agent-text.mjs" get --file "$final" --key status)" = "done" ]; then
+            git config user.name "esatto-agent"
+            git config user.email "esatto-agent@users.noreply.github.com"
+            if ! git -c core.hooksPath=/dev/null apply --index --whitespace=nowarn "$out/change.patch"; then
+              refuse "The change could not be applied to the code it was made from."
+            elif ! git -c core.hooksPath=/dev/null commit --quiet --no-verify -m "Ticket #${TICKET_ID}: change made by agent run ${RUN_ID}"; then
+              refuse "The change could not be committed."
+            else
+              node "$KIT/scripts/hard-rules.mjs" --rules "$RUNNER_TEMP/brief.json" --base "origin/${BASE_BRANCH}" --head HEAD --out "$RUNNER_TEMP/rules.json"
+              code=$?
+              if [ "$code" -eq 1 ]; then
+                refuse "The change breaks the rules of the site: $(node "$KIT/scripts/agent-text.mjs" violations --file "$RUNNER_TEMP/rules.json")"
+              elif [ "$code" -ne 0 ]; then
+                refuse "The rules could not be checked, so the change was not used."
+              fi
+            fi
+          fi
+
+          if [ "$(node "$KIT/scripts/agent-text.mjs" get --file "$final" --key status)" = "done" ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; else echo "publish=false" >> "$GITHUB_OUTPUT"; fi
+          node "$KIT/scripts/agent-text.mjs" say --file "$final" --label Publish --round "$ROUND" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Find the branch, if it is already there
+        id: existing
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          TICKET_ID: ${{ inputs.ticket_id }}
+        run: |
+          set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          echo "::add-mask::${auth#AUTHORIZATION: basic }"
+          sha="$(git -c "http.extraheader=${auth}" ls-remote origin "refs/heads/${BRANCH_PREFIX}${TICKET_ID}" | cut -f1)"
+          echo "head_sha=${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Push the branch
+        if: ${{ steps.verify.outputs.publish == 'true' }}
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          TICKET_ID: ${{ inputs.ticket_id }}
+          BRANCH_HEAD: ${{ inputs.branch_head }}
+        run: |
+          set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          echo "::add-mask::${auth#AUTHORIZATION: basic }"
+          branch="${BRANCH_PREFIX}${TICKET_ID}"
+          if [ -z "$BRANCH_HEAD" ]; then
+            # round one: a rerun starts the branch again from main, and keeps the pull request
+            git -c core.hooksPath=/dev/null -c "http.extraheader=${auth}" push --force origin "HEAD:refs/heads/${branch}"
+          else
+            # round two: only if nobody has moved the branch since round one
+            git -c core.hooksPath=/dev/null -c "http.extraheader=${auth}" push --force-with-lease="refs/heads/${branch}:${BRANCH_HEAD}" origin "HEAD:refs/heads/${branch}"
+          fi
+
+      - name: Open the pull request, or update it
+        if: ${{ steps.verify.outputs.publish == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          TICKET_ID: ${{ inputs.ticket_id }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          branch="${BRANCH_PREFIX}${TICKET_ID}"
+          node "$KIT/scripts/agent-text.mjs" pr-text --result "$RUNNER_TEMP/final.json" --ticket-id "$TICKET_ID" --run-id "$RUN_ID" --out-dir "$RUNNER_TEMP/pr"
+          number="$(gh pr list --head "$branch" --base "$BASE_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$number" ]; then
+            gh pr create --base "$BASE_BRANCH" --head "$branch" --title "$(cat "$RUNNER_TEMP/pr/title.txt")" --body-file "$RUNNER_TEMP/pr/body.md"
+          else
+            gh pr edit "$number" --body-file "$RUNNER_TEMP/pr/body.md"
+          fi
+
+      # agent-writer goes on the commit the pull request is at: the new one when there is one, else the one that is already there.
+      - name: Say what the writer did
+        id: where
+        env:
+          RESULT_TOKEN: ${{ steps.app.outputs.token }}
+          PUBLISHED: ${{ steps.verify.outputs.publish }}
+          EXISTING: ${{ steps.existing.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISHED" = "true" ]; then sha="$(git rev-parse HEAD)"; else sha="$EXISTING"; fi
+          echo "head_sha=${sha}" >> "$GITHUB_OUTPUT"
+          if [ -z "$sha" ]; then exit 0; fi
+          node "$KIT/scripts/results.mjs" post --repo "$GITHUB_REPOSITORY" --name agent-writer --conclusion auto --json "$RUNNER_TEMP/final.json" --sha "$sha"
+
+      # With no pull request the site has nowhere to read a "cannot" from, so the run fails, and the reason is in the log and the summary.
+      - name: Stop when there is nothing to review and nowhere to say it
+        if: ${{ steps.verify.outputs.publish != 'true' && steps.where.outputs.head_sha == '' }}
+        run: |
+          set -euo pipefail
+          reason="$(node "$KIT/scripts/agent-text.mjs" get --file "$RUNNER_TEMP/final.json" --key reason --default 'no reason given')" || reason='no reason given'
+          echo "::error::The writer made no change: ${reason}"
+          exit 1
+
+  # ------------------------------------------------------------------------------------------------------------------------------------
+  review:
+    name: review (round ${{ inputs.round }})
+    needs: publish
+    if: ${{ needs.publish.outputs.reviewable == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Take the kit from main
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          path: _kit
+          sparse-checkout: .github/agent
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Keep the kit where nothing after this can change it
+        run: |
+          set -euo pipefail
+          mv _kit/.github/agent "$RUNNER_TEMP/kit"
+          rm -rf _kit
+          echo "KIT=$RUNNER_TEMP/kit" >> "$GITHUB_ENV"
+
+      - name: Check the inputs
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          TICKET_ID: ${{ inputs.ticket_id }}
+          SITE_URL: ${{ inputs.site_url }}
+          ROUND: ${{ inputs.round }}
+          TOKEN: ${{ secrets.REVIEWER_TOKEN }}
+        run: node "$KIT/scripts/check-inputs.mjs" --need RUN_ID,TICKET_ID,SITE_URL,ROUND,TOKEN --mask TOKEN
+
+      - name: Check out the change
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.publish.outputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        uses: ./.github/actions/restore
+        with:
+          solution: ${{ env.SOLUTION }}
+          feed-token: ${{ github.token }}
+
+      # What the reviewer is given to read is made here, by ordinary steps, so that the reviewer itself needs no network and no tools of its own.
+      - name: Build the change, and fetch the brief and the diff
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          SITE_URL: ${{ inputs.site_url }}
+          TOKEN: ${{ secrets.REVIEWER_TOKEN }}
+        run: |
+          set +e -uo pipefail
+          mkdir -p "$RUNNER_TEMP/agent"
+          dotnet build "$SOLUTION" --configuration Release --no-restore > "$RUNNER_TEMP/build.log" 2>&1
+          echo "dotnet build ended with exit code $?" >> "$RUNNER_TEMP/build.log"
+          set -e
+          git diff "origin/${BASE_BRANCH}...HEAD" > "$RUNNER_TEMP/diff.txt"
+          curl --fail-with-body --silent --show-error --max-time 60 --max-filesize 30000000 \
+            --retry 10 --retry-delay 15 --retry-connrefused --retry-max-time 300 \
+            --header "Authorization: Bearer ${TOKEN}" \
+            --output "$RUNNER_TEMP/brief.json" \
+            "${SITE_URL}/esatto-devops/agent/brief?run=${RUN_ID}"
+          node "$KIT/scripts/agent-text.mjs" prepare --brief "$RUNNER_TEMP/brief.json" --role reviewer \
+            --out-dir "$RUNNER_TEMP/agent" --template "$KIT/prompts/reviewer.md" \
+            --diff "$RUNNER_TEMP/diff.txt" --build-log "$RUNNER_TEMP/build.log"
+
+      # The key goes to the action as an input and nowhere else: not in the job's environment, not in a step's.
+      - name: Let Codex read it
+        id: codex
+        continue-on-error: true
+        uses: openai/codex-action@v1 # pin-after-spike
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: ${{ runner.temp }}/agent/prompt.md
+          output-file: ${{ runner.temp }}/review.txt
+          output-schema-file: ${{ runner.temp }}/kit/review-output.schema.json
+          sandbox: read-only
+          safety-strategy: drop-sudo
+
+      - name: Keep what the reviewer said, if it said anything
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/review"
+          if [ -f "$RUNNER_TEMP/review.txt" ]; then cp "$RUNNER_TEMP/review.txt" "$RUNNER_TEMP/review/review.txt"; else : > "$RUNNER_TEMP/review/review.txt"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: review-${{ inputs.round }}
+          path: ${{ runner.temp }}/review
+          if-no-files-found: error
+          retention-days: 7
+
+  # ------------------------------------------------------------------------------------------------------------------------------------
+  report:
+    name: report (round ${{ inputs.round }})
+    needs: [publish, review]
+    if: ${{ always() && needs.publish.result == 'success' && needs.publish.outputs.reviewable == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: Take the kit from main
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          path: _kit
+          sparse-checkout: .github/agent
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Keep the kit where nothing after this can change it
+        run: |
+          set -euo pipefail
+          mv _kit/.github/agent "$RUNNER_TEMP/kit"
+          rm -rf _kit
+          echo "KIT=$RUNNER_TEMP/kit" >> "$GITHUB_ENV"
+
+      - name: Check the inputs
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          ROUND: ${{ inputs.round }}
+        run: node "$KIT/scripts/check-inputs.mjs" --need RUN_ID,ROUND
+
+      - name: Make a token for the App
+        id: app
+        uses: actions/create-github-app-token@v2 # pin-after-spike
+        with:
+          app-id: ${{ vars.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          permission-checks: write
+
+      - name: Get what the reviewer said
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: review-${{ inputs.round }}
+          path: ${{ runner.temp }}/review
+
+      # A reviewer that said nothing, or something that cannot be read, is an escalation: a person looks. It is never an approval.
+      - name: Make the verdict and post it
+        id: verdict
+        env:
+          RESULT_TOKEN: ${{ steps.app.outputs.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          ROUND: ${{ inputs.round }}
+          HEAD_SHA: ${{ needs.publish.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/review"
+          if [ ! -f "$RUNNER_TEMP/review/review.txt" ]; then : > "$RUNNER_TEMP/review/review.txt"; fi
+          node "$KIT/scripts/results.mjs" verdict --in "$RUNNER_TEMP/review/review.txt" --run-id "$RUN_ID" --round "$ROUND" --out "$RUNNER_TEMP/review-result.json"
+          node "$KIT/scripts/results.mjs" post --repo "$GITHUB_REPOSITORY" --name agent-review --conclusion auto --json "$RUNNER_TEMP/review-result.json" --sha "$HEAD_SHA"
+          echo "verdict=$(node "$KIT/scripts/agent-text.mjs" get --file "$RUNNER_TEMP/review-result.json" --key verdict)" >> "$GITHUB_OUTPUT"
+          node "$KIT/scripts/agent-text.mjs" say --file "$RUNNER_TEMP/review-result.json" --label Review --round "$ROUND" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-result-${{ inputs.round }}
+          path: ${{ runner.temp }}/review-result.json
+          if-no-files-found: error
+          retention-days: 7

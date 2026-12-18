@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://esatto.se/agent-kit/results.schema.json",
+  "title": "What the agent's check runs carry in output.text (contract C3)",
+  "description": "The three results the kit posts as check runs, made by the GitHub App on a pull request's head commit (agent-writer, agent-review) or on the commit of the test-rebuild run (agent-test-rebuild). The site trusts only check runs of its own App, and reads a result that is not one of these as no result. scripts/results.mjs writes them; the package's AgentResults.cs reads them; both are tested on results.examples.json.",
+
+  "$defs": {
+    "runId": { "type": "integer", "minimum": 1, "description": "The site's run id (the run_id input of the writer workflow). A result without this run's id is ignored: a branch and its pull request outlive a run." },
+
+    "writer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runId", "status", "reason", "summarySv", "pages", "costUsd"],
+      "properties": {
+        "runId": { "$ref": "#/$defs/runId" },
+        "status": { "enum": ["done", "cannot"] },
+        "reason": { "type": ["string", "null"], "maxLength": 500, "description": "Why the agent could not make the change. Esatto sees it as it is." },
+        "summarySv": { "type": "string", "maxLength": 400, "description": "What was changed, for the client: Swedish, short, plain." },
+        "pages": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200, "pattern": "^/(?!/)[^\\s\\\\]*$" }, "description": "Paths on the site to look at on Test." },
+        "costUsd": { "type": "number", "minimum": 0 }
+      }
+    },
+
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severity", "file", "line", "problem", "scenario"],
+      "properties": {
+        "severity": { "enum": ["important", "minor"], "description": "Only important blocks. A finding the site cannot read the severity of counts as important." },
+        "file": { "type": "string", "maxLength": 300 },
+        "line": { "type": "integer", "minimum": 0 },
+        "problem": { "type": "string", "maxLength": 1000 },
+        "scenario": { "type": "string", "maxLength": 1000 }
+      }
+    },
+
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runId", "verdict", "round", "findings", "summary", "costUsd"],
+      "properties": {
+        "runId": { "$ref": "#/$defs/runId" },
+        "verdict": { "enum": ["approve", "changes", "escalate"], "description": "approve with an important finding is escalate. Two rounds of changes, then escalate." },
+        "round": { "type": "integer", "minimum": 1 },
+        "findings": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/finding" } },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "costUsd": { "type": "number", "minimum": 0 },
+        "reason": { "type": "string", "maxLength": 200, "description": "Present when the kit made the verdict an escalation by its own rule." }
+      }
+    },
+
+    "testRebuild": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["setId", "included", "conflicts", "deployed", "smoke"],
+      "properties": {
+        "setId": { "type": "string", "pattern": "^[0-9a-f]{12}$", "description": "Must equal the id in the title of the test-rebuild workflow run, or the site ignores the result." },
+        "included": { "type": "array", "maxItems": 50, "uniqueItems": true, "items": { "type": "integer", "minimum": 1 } },
+        "conflicts": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ticketId", "reason"],
+            "properties": { "ticketId": { "type": "integer", "minimum": 1 }, "reason": { "type": "string", "maxLength": 200 } }
+          }
+        },
+        "deployed": { "type": "boolean" },
+        "smoke": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ok", "failedUrl"],
+          "properties": { "ok": { "type": "boolean", "description": "Never true when deployed is false." }, "failedUrl": { "type": ["string", "null"], "maxLength": 300 } }
+        }
+      }
+    }
+  },
+
+  "oneOf": [
+    { "$ref": "#/$defs/writer" },
+    { "$ref": "#/$defs/review" },
+    { "$ref": "#/$defs/testRebuild" }
+  ]
+}

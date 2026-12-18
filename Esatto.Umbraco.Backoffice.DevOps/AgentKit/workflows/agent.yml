@@ -1,0 +1,89 @@
+# One agent run for one ticket (contract C1). The site starts it with "Hand to Claude" and finds it again by its title, `agent run-<run id>`.
+#
+# Round 1: a writer (Claude) makes the change, it is checked and pushed to automate/ticket-<id> as a pull request into main, and a reviewer
+# (OpenAI) reads it. If the reviewer asks for changes, round 2: the writer fixes what was found, and the reviewer reads again. The site takes
+# it from there: after two rounds a person decides (see DeliveryRules).
+#
+# All the work of a round is in agent-round.yml. The secrets are handed over by name, so that this file says exactly which round gets which.
+# There is deliberately no `concurrency` here: the site decides how many runs are allowed at once.
+
+name: agent
+run-name: agent run-${{ inputs.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The site's number for this run
+        required: true
+        type: string
+      ticket_id:
+        description: The ticket
+        required: true
+        type: string
+      site_url:
+        description: Where the site (the board, and the brief) is
+        required: true
+        type: string
+      token:
+        description: The writer's token for the brief. Short-lived, for this run only
+        required: true
+        type: string
+      reviewer_token:
+        description: The reviewer's token for the brief. Short-lived, for this run only
+        required: true
+        type: string
+      max_minutes:
+        description: The writer's time limit
+        required: true
+        type: string
+      max_usd:
+        description: The writer's cost limit
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  round1:
+    uses: ./.github/workflows/agent-round.yml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      round: 1
+      run_id: ${{ inputs.run_id }}
+      ticket_id: ${{ inputs.ticket_id }}
+      site_url: ${{ inputs.site_url }}
+      max_minutes: ${{ inputs.max_minutes }}
+      max_usd: ${{ inputs.max_usd }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      # The run's tokens go as secrets: a secret is masked from the first line of a step's log; an input shows in the header of a step.
+      BRIEF_TOKEN: ${{ inputs.token }}
+      REVIEWER_TOKEN: ${{ inputs.reviewer_token }}
+
+  round2:
+    needs: round1
+    if: ${{ needs.round1.outputs.verdict == 'changes' }}
+    uses: ./.github/workflows/agent-round.yml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      round: 2
+      run_id: ${{ inputs.run_id }}
+      ticket_id: ${{ inputs.ticket_id }}
+      site_url: ${{ inputs.site_url }}
+      max_minutes: ${{ inputs.max_minutes }}
+      max_usd: ${{ inputs.max_usd }}
+      branch_head: ${{ needs.round1.outputs.head_sha }}
+      findings_artifact: review-result-1
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      BRIEF_TOKEN: ${{ inputs.token }}
+      REVIEWER_TOKEN: ${{ inputs.reviewer_token }}

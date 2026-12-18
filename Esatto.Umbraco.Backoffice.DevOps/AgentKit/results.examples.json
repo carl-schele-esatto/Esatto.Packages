@@ -1,0 +1,129 @@
+{
+  "_about": "Contract C3. Read by the kit's results tests (Node) and by the package's AgentResultsExamplesTests (C#), so that the side that writes the check runs and the side that reads them agree. 'checkText' is exactly what the check run carries in output.text. A 'review' example also has 'modelText': what the reviewer model said, which parseVerdict turns into the verdict that goes into 'checkText'.",
+
+  "review": [
+    {
+      "name": "an approval with nothing to say",
+      "modelText": "{\"verdict\":\"approve\",\"findings\":[],\"summary\":\"The heading change is small and correct.\"}",
+      "runId": 7, "round": 1, "costUsd": 0.31, "conclusion": "success",
+      "expect": { "verdict": "approve", "important": 0, "round": 1, "cost": 0.31 },
+      "checkText": { "runId": 7, "verdict": "approve", "round": 1, "findings": [], "summary": "The heading change is small and correct.", "costUsd": 0.31 }
+    },
+    {
+      "name": "an approval with a minor finding",
+      "modelText": "{\"verdict\":\"approve\",\"findings\":[{\"severity\":\"minor\",\"file\":\"Lindahls/wwwroot/css/site.css\",\"line\":12,\"problem\":\"A colour is repeated.\",\"scenario\":\"None; it only makes the file longer.\"}],\"summary\":\"Fine.\"}",
+      "runId": 7, "round": 1, "costUsd": 0, "conclusion": "success",
+      "expect": { "verdict": "approve", "important": 0, "round": 1, "cost": 0 },
+      "checkText": { "runId": 7, "verdict": "approve", "round": 1, "findings": [{ "severity": "minor", "file": "Lindahls/wwwroot/css/site.css", "line": 12, "problem": "A colour is repeated.", "scenario": "None; it only makes the file longer." }], "summary": "Fine.", "costUsd": 0 }
+    },
+    {
+      "name": "changes asked for, in round one",
+      "modelText": "{\"verdict\":\"changes\",\"findings\":[{\"severity\":\"important\",\"file\":\"Lindahls/Views/Home.cshtml\",\"line\":4,\"problem\":\"The page breaks when Model.Heading is empty.\",\"scenario\":\"A page without a heading shows an error.\"}],\"summary\":\"One thing to fix.\"}",
+      "runId": 7, "round": 1, "costUsd": 0.4, "conclusion": "neutral",
+      "expect": { "verdict": "changes", "important": 1, "round": 1, "cost": 0.4 },
+      "checkText": { "runId": 7, "verdict": "changes", "round": 1, "findings": [{ "severity": "important", "file": "Lindahls/Views/Home.cshtml", "line": 4, "problem": "The page breaks when Model.Heading is empty.", "scenario": "A page without a heading shows an error." }], "summary": "One thing to fix.", "costUsd": 0.4 }
+    },
+    {
+      "name": "an approval that lists an important finding is an escalation",
+      "modelText": "{\"verdict\":\"approve\",\"findings\":[{\"severity\":\"important\",\"file\":\"a.cshtml\",\"line\":1,\"problem\":\"p\",\"scenario\":\"s\"}],\"summary\":\"Looks good.\"}",
+      "runId": 7, "round": 2, "costUsd": 0.2, "conclusion": "neutral",
+      "expect": { "verdict": "escalate", "important": 1, "round": 2, "cost": 0.2 },
+      "checkText": { "runId": 7, "verdict": "escalate", "round": 2, "findings": [{ "severity": "important", "file": "a.cshtml", "line": 1, "problem": "p", "scenario": "s" }], "summary": "Looks good.", "costUsd": 0.2, "reason": "The review approves but lists an important finding." }
+    },
+    {
+      "name": "a finding without a severity counts as important",
+      "modelText": "{\"verdict\":\"approve\",\"findings\":[{\"file\":\"a.cshtml\",\"line\":1,\"problem\":\"p\",\"scenario\":\"s\"}],\"summary\":\"\"}",
+      "runId": 7, "round": 1, "costUsd": 0, "conclusion": "neutral",
+      "expect": { "verdict": "escalate", "important": 1, "round": 1, "cost": 0 },
+      "checkText": { "runId": 7, "verdict": "escalate", "round": 1, "findings": [{ "severity": "important", "file": "a.cshtml", "line": 1, "problem": "p", "scenario": "s" }], "summary": "", "costUsd": 0, "reason": "The review approves but lists an important finding." }
+    },
+    {
+      "name": "the reviewer escalates",
+      "modelText": "{\"verdict\":\"escalate\",\"findings\":[],\"summary\":\"I cannot judge whether this is what the client meant.\"}",
+      "runId": 7, "round": 1, "costUsd": 0.1, "conclusion": "neutral",
+      "expect": { "verdict": "escalate", "important": 0, "round": 1, "cost": 0.1 },
+      "checkText": { "runId": 7, "verdict": "escalate", "round": 1, "findings": [], "summary": "I cannot judge whether this is what the client meant.", "costUsd": 0.1 }
+    },
+    {
+      "name": "what is not JSON is an escalation, never an approval",
+      "modelText": "Looks good to me, ship it!",
+      "runId": 7, "round": 1, "costUsd": 0, "conclusion": "neutral",
+      "expect": { "verdict": "escalate", "important": 0, "round": 1, "cost": 0 },
+      "checkText": { "runId": 7, "verdict": "escalate", "round": 1, "findings": [], "summary": "", "costUsd": 0, "reason": "The review is not JSON." }
+    },
+    {
+      "name": "an unknown verdict is an escalation",
+      "modelText": "{\"verdict\":\"lgtm\",\"findings\":[],\"summary\":\"\"}",
+      "runId": 7, "round": 1, "costUsd": 0, "conclusion": "neutral",
+      "expect": { "verdict": "escalate", "important": 0, "round": 1, "cost": 0 },
+      "checkText": { "runId": 7, "verdict": "escalate", "round": 1, "findings": [], "summary": "", "costUsd": 0, "reason": "The review has no usable verdict." }
+    }
+  ],
+
+  "writer": [
+    {
+      "name": "a change that is done",
+      "input": { "runId": 7, "status": "done", "reason": null, "summarySv": "Rubriken på startsidan är större och har fått en ny färg.", "pages": ["/", "/om-oss"], "costUsd": 0.85 },
+      "conclusion": "success",
+      "expect": { "status": "done", "reason": null, "pages": ["/", "/om-oss"], "cost": 0.85 },
+      "checkText": { "runId": 7, "status": "done", "reason": null, "summarySv": "Rubriken på startsidan är större och har fått en ny färg.", "pages": ["/", "/om-oss"], "costUsd": 0.85 }
+    },
+    {
+      "name": "a change the agent could not make",
+      "input": { "runId": 7, "status": "cannot", "reason": "The ticket asks for a change to the booking system, which is not a view.", "summarySv": "", "pages": [], "costUsd": 0.12 },
+      "conclusion": "neutral",
+      "expect": { "status": "cannot", "reason": "The ticket asks for a change to the booking system, which is not a view.", "pages": [], "cost": 0.12 },
+      "checkText": { "runId": 7, "status": "cannot", "reason": "The ticket asks for a change to the booking system, which is not a view.", "summarySv": "", "pages": [], "costUsd": 0.12 }
+    }
+  ],
+
+  "testRebuild": [
+    {
+      "name": "two changes on Test, deployed, smoke check passed",
+      "input": { "setId": "0123456789ab", "included": [12, 13], "conflicts": [], "deployed": true, "smoke": { "ok": true, "failedUrl": null } },
+      "conclusion": "success",
+      "expect": { "setId": "0123456789ab", "included": [12, 13], "conflicts": [], "deployed": true, "smokeOk": true, "failedUrl": null },
+      "checkText": { "setId": "0123456789ab", "included": [12, 13], "conflicts": [], "deployed": true, "smoke": { "ok": true, "failedUrl": null } }
+    },
+    {
+      "name": "one change left out because it conflicts",
+      "input": { "setId": "0123456789ab", "included": [12], "conflicts": [{ "ticketId": 13, "reason": "conflicts with #12" }], "deployed": true, "smoke": { "ok": true, "failedUrl": null } },
+      "conclusion": "success",
+      "expect": { "setId": "0123456789ab", "included": [12], "conflicts": [{ "ticketId": 13, "reason": "conflicts with #12" }], "deployed": true, "smokeOk": true, "failedUrl": null },
+      "checkText": { "setId": "0123456789ab", "included": [12], "conflicts": [{ "ticketId": 13, "reason": "conflicts with #12" }], "deployed": true, "smoke": { "ok": true, "failedUrl": null } }
+    },
+    {
+      "name": "deployed, but a page is broken",
+      "input": { "setId": "fedcba987654", "included": [12, 13], "conflicts": [], "deployed": true, "smoke": { "ok": false, "failedUrl": "https://lindahls-test.example.com/om-oss" } },
+      "conclusion": "failure",
+      "expect": { "setId": "fedcba987654", "included": [12, 13], "conflicts": [], "deployed": true, "smokeOk": false, "failedUrl": "https://lindahls-test.example.com/om-oss" },
+      "checkText": { "setId": "fedcba987654", "included": [12, 13], "conflicts": [], "deployed": true, "smoke": { "ok": false, "failedUrl": "https://lindahls-test.example.com/om-oss" } }
+    },
+    {
+      "name": "the deploy itself failed",
+      "input": { "setId": "fedcba987654", "included": [12], "conflicts": [], "deployed": false, "smoke": { "ok": true, "failedUrl": null } },
+      "conclusion": "failure",
+      "expect": { "setId": "fedcba987654", "included": [12], "conflicts": [], "deployed": false, "smokeOk": false, "failedUrl": null },
+      "checkText": { "setId": "fedcba987654", "included": [12], "conflicts": [], "deployed": false, "smoke": { "ok": false, "failedUrl": null } }
+    }
+  ],
+
+  "unusable": [
+    { "kind": "review", "name": "no verdict", "json": { "runId": 7, "round": 1, "findings": [] } },
+    { "kind": "review", "name": "a verdict that is not one", "json": { "runId": 7, "verdict": "maybe", "round": 1, "findings": [] } },
+    { "kind": "review", "name": "a verdict that is not text", "json": { "runId": 7, "verdict": 5, "round": 1, "findings": [] } },
+    { "kind": "review", "name": "no run", "json": { "verdict": "approve", "round": 1, "findings": [] } },
+    { "kind": "review", "name": "findings that are not a list", "json": { "runId": 7, "verdict": "approve", "round": 1, "findings": "none" } },
+    { "kind": "writer", "name": "a status that is not one", "json": { "runId": 7, "status": "finished", "summarySv": "", "pages": [], "costUsd": 0 } },
+    { "kind": "writer", "name": "no status", "json": { "runId": 7, "summarySv": "", "pages": [], "costUsd": 0 } },
+    { "kind": "writer", "name": "no run", "json": { "status": "done", "summarySv": "", "pages": [], "costUsd": 0 } },
+    { "kind": "testRebuild", "name": "a set id of the wrong length", "json": { "setId": "0123456789a", "included": [], "conflicts": [], "deployed": false } },
+    { "kind": "testRebuild", "name": "a set id that is not hex", "json": { "setId": "0123456789ag", "included": [], "conflicts": [], "deployed": false } },
+    { "kind": "testRebuild", "name": "a set id in capitals", "json": { "setId": "0123456789AB", "included": [], "conflicts": [], "deployed": false } },
+    { "kind": "testRebuild", "name": "deployed that is not a yes or a no", "json": { "setId": "0123456789ab", "included": [], "conflicts": [], "deployed": "yes" } },
+    { "kind": "testRebuild", "name": "included that is not a list of tickets", "json": { "setId": "0123456789ab", "included": ["12"], "conflicts": [], "deployed": false } },
+    { "kind": "testRebuild", "name": "a deploy that went out and says nothing of the smoke check", "json": { "setId": "0123456789ab", "included": [1], "conflicts": [], "deployed": true } },
+    { "kind": "testRebuild", "name": "a smoke result that is not a yes or a no", "json": { "setId": "0123456789ab", "included": [1], "conflicts": [], "deployed": true, "smoke": { "ok": "yes", "failedUrl": null } } },
+    { "kind": "testRebuild", "name": "a smoke result that is not an object", "json": { "setId": "0123456789ab", "included": [1], "conflicts": [], "deployed": true, "smoke": true } }
+  ]
+}

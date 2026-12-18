@@ -1,0 +1,195 @@
+# Deploy main to Live (contract C5). It runs when a change is merged into main, and the site finds it again by the merge commit.
+#
+# Ported from the Azure pipelines this site had (devops/azure-release-pipeline.yaml and the templates it used), with the same steps and the
+# same scripts of Umbraco's (devops/powershell), told they are on GitHub:
+#   1. build        the solution has to build before anything is sent to Cloud
+#   2. sync         what editors changed on Live since the last deployment is taken into the tree first, or the deploy would erase it
+#   3. pack         the artifact: build-info.json, cloud.gitignore instead of .gitignore, everything but what cloud.zipignore says
+#   4. check        asked again whether Live has changed since the sync; if it has, the sync and the pack are done again (three times at most)
+#   5. into main    only now are the changes taken from Live pushed to main (by the App, which main's protection lets past)
+#   6. deploy       Cloud is told to deploy the artifact, and waited for
+# Steps 4 and 5 are new. Azure pushed to main at step 2 and had no check: a change made on Live while the build ran was lost. Here it makes the
+# deploy go round again, or fail with nothing deployed. (Umbraco's Apply-Patch.ps1 is not used for step 2 because it pushes at once, and a second
+# round could then not apply: its patch would overlap the first's, which is in main by then.)
+#
+# One Live deploy at a time. GitHub keeps one waiting run per group, so of several merges in a row the middle ones' runs are replaced by the last:
+# what is deployed is main as it is then, which holds them all.
+
+name: deploy-live
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: live-deploy
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  # ---- the site this kit is installed in -------------------------------------------------------------------------------------------------
+  SOLUTION: Lindahls.slnx
+  SITE_DIR: Lindahls
+  PROJECT_ID: 055c8055-c30c-4f5a-96a4-b1315c967a6f
+  TARGET_ENVIRONMENT_ALIAS: live
+
+jobs:
+  build:
+    name: Build solution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        uses: ./.github/actions/restore
+        with:
+          solution: ${{ env.SOLUTION }}
+          feed-token: ${{ github.token }}
+
+      - name: Build
+        run: dotnet build "$SOLUTION" --configuration Release --no-restore
+
+  deploy:
+    name: Sync, pack and deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # The App pushes the changes taken from Live into main. main is protected, and the App is the one thing allowed past that protection.
+      - name: Make a token for the App
+        id: app
+        uses: actions/create-github-app-token@v2 # pin-after-spike
+        with:
+          app-id: ${{ vars.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+          persist-credentials: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # Everything that changes main is done here on this machine first. main on GitHub is only pushed to when the check at the end has passed, so a
+      # round that has to be done again starts from main as it is, and the patch (made against the last deployment) applies as it did the first time.
+      - name: Sync with Cloud, pack, and check that Live has not changed
+        id: pack
+        env:
+          UMBRACO_CLOUD_API_KEY: ${{ secrets.UMBRACO_CLOUD_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          BUILD_INFO_TARGET: ${{ env.TARGET_ENVIRONMENT_ALIAS }}
+        run: |
+          set -euo pipefail
+          ps_out="$RUNNER_TEMP/ps-output"
+          # Umbraco's scripts tell their results to GitHub through $GITHUB_OUTPUT; here each is given a file of its own, to read from.
+          run_ps() { : > "$ps_out"; GITHUB_OUTPUT="$ps_out" pwsh -NoProfile -File "$@"; }
+          said() { grep -E "^$1=" "$ps_out" | tail -n 1 | cut -d= -f2- || true; }
+          start_sha="$(git rev-parse HEAD)"
+          git config user.name "Esatto deploy"
+          git config user.email "esatto-deploy@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            git reset --hard --quiet "$start_sha"
+
+            echo "::group::Sync with Cloud, attempt ${attempt}"
+            taken="$RUNNER_TEMP/patch-taken"; rm -rf "$taken"
+            run_ps devops/powershell/Get-LatestDeployment.ps1 -ProjectId "$PROJECT_ID" -ApiKey "$UMBRACO_CLOUD_API_KEY" \
+              -TargetEnvironmentAlias "$TARGET_ENVIRONMENT_ALIAS" -PipelineVendor GITHUB
+            latest="$(said latestDeploymentId)"
+            if [ -z "$latest" ]; then
+              echo "::error::Umbraco Cloud reports no earlier deployment to this environment, so there is nothing to compare Live with. Nothing was deployed."
+              exit 1
+            fi
+            if [ -n "$latest" ]; then
+              run_ps devops/powershell/Get-ChangesById.ps1 -ProjectId "$PROJECT_ID" -ApiKey "$UMBRACO_CLOUD_API_KEY" -DeploymentId "$latest" \
+                -TargetEnvironmentAlias "$TARGET_ENVIRONMENT_ALIAS" -DownloadFolder "$taken" -PipelineVendor GITHUB
+              if [ "$(said remoteChanges)" = "yes" ]; then
+                # What Apply-Patch.ps1 does, without its push: a patch that is already in main is left alone, one that does not apply stops the run.
+                if git apply "$taken/git-patch.diff" --reverse --ignore-space-change --ignore-whitespace --check 2>/dev/null; then
+                  echo "The changes from Live are already in main."
+                else
+                  git apply "$taken/git-patch.diff" --ignore-space-change --ignore-whitespace
+                  git add -A
+                  git commit --quiet -m "Adding cloud changes since deployment ${latest} [skip ci]"
+                fi
+              fi
+            fi
+            echo "::endgroup::"
+
+            echo "::group::Pack the artifact"
+            node devops/write-build-info.mjs --out "$SITE_DIR/build-info.json"
+            cp cloud.gitignore .gitignore
+            rm -f sources.zip
+            zip -qr sources.zip . -x@cloud.zipignore
+            run_ps devops/powershell/Add-DeploymentArtifact.ps1 -ProjectId "$PROJECT_ID" -ApiKey "$UMBRACO_CLOUD_API_KEY" -FilePath "$PWD/sources.zip" \
+              -Description "Artifact for run ${GITHUB_RUN_NUMBER}" -Version "${GITHUB_RUN_NUMBER}" -PipelineVendor GITHUB
+            artifact="$(said artifactId)"
+            if [ -z "$artifact" ]; then
+              echo "::error::Umbraco Cloud did not return an artifact id. Nothing was deployed, and main was not changed."
+              exit 1
+            fi
+            # leave the tree as it was: what was made for the zip is not part of main
+            git checkout -- .gitignore
+            rm -f sources.zip "$SITE_DIR/build-info.json"
+            echo "::endgroup::"
+
+            echo "::group::Has Live changed since the sync?"
+            again="$RUNNER_TEMP/patch-again"; rm -rf "$again"
+            if [ -n "$latest" ]; then
+              run_ps devops/powershell/Get-ChangesById.ps1 -ProjectId "$PROJECT_ID" -ApiKey "$UMBRACO_CLOUD_API_KEY" -DeploymentId "$latest" \
+                -TargetEnvironmentAlias "$TARGET_ENVIRONMENT_ALIAS" -DownloadFolder "$again" -PipelineVendor GITHUB
+            fi
+            if node .github/agent/scripts/live-changed.mjs --applied "$taken/git-patch.diff" --now "$again/git-patch.diff"; then
+              echo "::endgroup::"
+              echo "artifactId=${artifact}" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "Live changed while the artifact was made; going round again."
+          done
+
+          echo "::error::Live changed every time it was looked at (three times). Nothing was deployed. Run the workflow again when Live is quiet."
+          exit 1
+
+      # Only now, with the artifact made and Live unchanged since, do the changes taken from Live go into main. If main has moved on in the meantime
+      # the push is refused and nothing is deployed: run the workflow again.
+      - name: Put the changes from Live into main
+        run: |
+          set -euo pipefail
+          git -c core.hooksPath=/dev/null push origin HEAD:refs/heads/main
+
+      - name: Start the deployment
+        id: start
+        shell: pwsh
+        env:
+          UMBRACO_CLOUD_API_KEY: ${{ secrets.UMBRACO_CLOUD_API_KEY }}
+          ARTIFACT_ID: ${{ steps.pack.outputs.artifactId }}
+        run: |
+          ./devops/powershell/Start-Deployment.ps1 -ProjectId $env:PROJECT_ID -ApiKey $env:UMBRACO_CLOUD_API_KEY -ArtifactId $env:ARTIFACT_ID `
+            -TargetEnvironmentAlias $env:TARGET_ENVIRONMENT_ALIAS -CommitMessage "Run for $env:GITHUB_RUN_NUMBER" `
+            -SkipPreserveUmbracoCloudJson $false -NoBuildAndRestore $false -SkipVersionCheck $false -RunSchemaExtraction $true -PipelineVendor GITHUB
+
+      - name: Wait for the deployment
+        shell: pwsh
+        env:
+          UMBRACO_CLOUD_API_KEY: ${{ secrets.UMBRACO_CLOUD_API_KEY }}
+          DEPLOYMENT_ID: ${{ steps.start.outputs.deploymentId }}
+        run: ./devops/powershell/Test-DeploymentStatus.ps1 -ProjectId $env:PROJECT_ID -ApiKey $env:UMBRACO_CLOUD_API_KEY -DeploymentId $env:DEPLOYMENT_ID

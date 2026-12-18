@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What the reviewer is asked to answer with (a strict form, so that the model's own output is checked as it is made)",
+  "description": "This is the shape a model can be held to (every property named and required, nothing else). The contract itself, which the site reads, is the review part of results.schema.json: parseVerdict (scripts/results.mjs) makes the one from the other, and fails closed on anything that does not fit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "findings", "summary"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["approve", "changes", "escalate"] },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "file", "line", "problem", "scenario"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["important", "minor"] },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "problem": { "type": "string" },
+          "scenario": { "type": "string" }
+        }
+      }
+    },
+    "summary": { "type": "string" }
+  }
+}

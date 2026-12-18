@@ -1,0 +1,39 @@
+{
+  "rules": {
+    "allow": [
+      "**/Views/**",
+      "**/wwwroot/**"
+    ],
+    "deny": [
+      "**/*.uda",
+      "**/umbraco/Deploy/**",
+      "**/appsettings*",
+      "**/*.csproj",
+      "**/Directory.*",
+      "**/NuGet.config",
+      "**/.umbraco",
+      "**/cloud.*ignore",
+      ".github/**",
+      "devops/**",
+      "**/Program.cs",
+      "**/umbraco-cloud.json",
+      "**/*.props",
+      "**/*.targets",
+      "**/*.cs",
+      "**/*.razor",
+      "**/*.*proj",
+      "**/*.rsp",
+      "**/*.sln",
+      "**/*.slnx",
+      "**/.editorconfig",
+      "**/*.globalconfig",
+      "**/global.json",
+      "**/web.config",
+      "**/App_Plugins/**",
+      "**/umbraco-package.json",
+      "**/wwwroot/umbraco/**",
+      "**/.gitattributes"
+    ],
+    "maxChangedLines": 400
+  }
+}
