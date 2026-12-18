@@ -72,7 +72,9 @@ public sealed class NotificationService(
         var addresses = NotificationRecipients.FromStored(rule.Recipients);
         if (addresses.Count == 0) return;
 
-        var (subject, body) = NotificationMail.Compose(ticketEvent, links.BoardUrl);
+        var (subject, body) = NotificationEvents.IsAgent(ticketEvent.Kind)
+            ? (AgentTexts.Subject(ticketEvent.Kind, ticketEvent.Title), AgentTexts.Body(ticketEvent.Kind, ticketEvent.Title, ticketEvent.Links, links.BoardUrl, ticketEvent.Reason))
+            : NotificationMail.Compose(ticketEvent, links.BoardUrl);
         var now = time.GetUtcNow().UtcDateTime;
         foreach (var address in addresses)
         {

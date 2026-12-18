@@ -23,7 +23,9 @@ public sealed class DevOpsMigrationPlan : MigrationPlan
             .To<AddTicTacTablesMigration>("add-tictac-tables")
             .To<AddEffortColumnMigration>("add-effort-column")
             .To<AddPriorityColumnMigration>("add-priority-column")
-            .To<AddNotificationTablesMigration>("add-notification-tables");
+            .To<AddNotificationTablesMigration>("add-notification-tables")
+            .To<AddMailSettingsTableMigration>("add-mail-settings-table")
+            .To<AddAgentTablesMigration>("add-agent-tables");
     }
 }
 
@@ -123,6 +125,35 @@ public sealed class AddPriorityColumnMigration : AsyncMigrationBase
     {
         if (!ColumnExists(DevOpsTicketEntity.TableName, "priority"))
             AddColumn<DevOpsTicketEntity>("priority");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The mail server settings table, only if it is missing, so a re-run is safe. A site that is new gets it in turn with the rest.</summary>
+public sealed class AddMailSettingsTableMigration : AsyncMigrationBase
+{
+    public AddMailSettingsTableMigration(IMigrationContext context) : base(context)
+    {
+    }
+
+    protected override Task MigrateAsync()
+    {
+        if (!TableExists(MailSettingsEntity.TableName)) Create.Table<MailSettingsEntity>().Do();
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The two agent tables (the runs and the settings), each only if it is missing, so a re-run is safe. A site that is new gets them in turn with the rest.</summary>
+public sealed class AddAgentTablesMigration : AsyncMigrationBase
+{
+    public AddAgentTablesMigration(IMigrationContext context) : base(context)
+    {
+    }
+
+    protected override Task MigrateAsync()
+    {
+        if (!TableExists(AgentRunEntity.TableName)) Create.Table<AgentRunEntity>().Do();
+        if (!TableExists(AgentSettingsEntity.TableName)) Create.Table<AgentSettingsEntity>().Do();
         return Task.CompletedTask;
     }
 }

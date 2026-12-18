@@ -1,15 +1,15 @@
 namespace Esatto.Umbraco.Backoffice.DevOps;
 
 /// <summary>
-/// The site's mail, as the notification part needs it. The real one (<see cref="UmbracoDevOpsMailer"/>) goes through Umbraco's own sender and
-/// so uses the site's SMTP settings; the package has no mail settings or passwords of its own.
+/// The mail the notification part sends with. The real one (<see cref="DevOpsMailer"/>) uses the mail server saved on the Notifications tab,
+/// and otherwise goes through Umbraco's own sender (<see cref="UmbracoDevOpsMailer"/>) and so the site's SMTP settings.
 /// </summary>
 public interface IDevOpsMailer
 {
-    /// <summary>Whether the site has mail settings at all (an SMTP host or a pick-up folder).</summary>
+    /// <summary>Whether there is a mail server to send through: one saved on the tab, or the site's own (an SMTP host or a pick-up folder).</summary>
     bool IsConfigured { get; }
 
-    /// <summary>The address mail is sent from, when the site has one set.</summary>
+    /// <summary>The address mail is sent from, when there is one set.</summary>
     string? FromAddress { get; }
 
     /// <summary>Sends one HTML message to one address. Throws when it cannot.</summary>

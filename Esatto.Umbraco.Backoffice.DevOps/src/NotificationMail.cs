@@ -64,13 +64,13 @@ public static class NotificationMail
     };
 
     /// <summary>The link, when it is a web address (http or https); otherwise none. Made from the parsed address, so a quote or a script cannot ride along.</summary>
-    private static string? BoardLink(string? url) =>
+    internal static string? BoardLink(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.AbsoluteUri : null;
 
-    private static string Enc(string text) => WebUtility.HtmlEncode(text);
+    internal static string Enc(string text) => WebUtility.HtmlEncode(text);
 
     /// <summary>One line: control characters and line separators become spaces, runs of spaces become one, cut to <paramref name="max"/>.</summary>
-    private static string OneLine(string? text, int max)
+    internal static string OneLine(string? text, int max)
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
 
@@ -80,5 +80,5 @@ public static class NotificationMail
         return Cut(collapsed, max);
     }
 
-    private static string Cut(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
+    internal static string Cut(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
 }

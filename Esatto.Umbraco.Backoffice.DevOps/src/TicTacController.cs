@@ -8,15 +8,16 @@ using Umbraco.Cms.Web.Common.Authorization;
 namespace Esatto.Umbraco.Backoffice.DevOps;
 
 /// <summary>
-/// The TicTac tab's API: <c>/umbraco/management/api/v1/esatto/devops/tictac/...</c>. The same two gates as the board (a backoffice sign-in and
-/// the DevOps section), and a broken rule is answered the same way (<see cref="DevOpsController.ToResult"/>). The API code is taken in and
-/// never sent out.
+/// The TicTac tab's API: <c>/umbraco/management/api/v1/esatto/devops/tictac/...</c>. The board's two gates (a backoffice sign-in and the DevOps
+/// section) and a third: Esatto only (<see cref="EsattoAccessFilter"/>). A broken rule is answered the same way (<see cref="DevOpsController.ToResult"/>).
+/// The API code is taken in and never sent out.
 /// </summary>
 [ApiController]
 [VersionedApiBackOfficeRoute(DevOpsConstants.ApiRoute + "/tictac")]
 [ApiExplorerSettings(GroupName = DevOpsConstants.ApiGroupName)]
 [Authorize(Policy = AuthorizationPolicies.BackOfficeAccess)]
 [ServiceFilter<DevOpsSectionAccessFilter>]
+[ServiceFilter<EsattoAccessFilter>]
 public sealed class TicTacController(TicTacService tictac) : ManagementApiControllerBase
 {
     /// <summary>The options (never the code) and the list of activities.</summary>

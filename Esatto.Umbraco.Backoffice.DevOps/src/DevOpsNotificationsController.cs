@@ -8,15 +8,17 @@ using Umbraco.Cms.Web.Common.Authorization;
 namespace Esatto.Umbraco.Backoffice.DevOps;
 
 /// <summary>
-/// The Notifications tab's API: <c>/umbraco/management/api/v1/esatto/devops/notifications/...</c>. The same two gates as the board (a backoffice
-/// sign-in and the DevOps section), and a broken rule is answered the same way (<see cref="DevOpsController.ToResult"/>).
+/// The Notifications tab's API: <c>/umbraco/management/api/v1/esatto/devops/notifications/...</c>. The board's two gates (a backoffice sign-in and
+/// the DevOps section) and a third: Esatto only (<see cref="EsattoAccessFilter"/>), because every action here changes how the site sends mail.
+/// A broken rule is answered the same way (<see cref="DevOpsController.ToResult"/>).
 /// </summary>
 [ApiController]
 [VersionedApiBackOfficeRoute(DevOpsConstants.ApiRoute + "/notifications")]
 [ApiExplorerSettings(GroupName = DevOpsConstants.ApiGroupName)]
 [Authorize(Policy = AuthorizationPolicies.BackOfficeAccess)]
 [ServiceFilter<DevOpsSectionAccessFilter>]
-public sealed class DevOpsNotificationsController(NotificationService notifications) : ManagementApiControllerBase
+[ServiceFilter<EsattoAccessFilter>]
+public sealed class DevOpsNotificationsController(NotificationService notifications, MailSettingsService mailSettings) : ManagementApiControllerBase
 {
     /// <summary>The events (on or off, with their addresses), whether the site can send mail, and the latest emails.</summary>
     [HttpGet]
@@ -42,6 +44,22 @@ public sealed class DevOpsNotificationsController(NotificationService notificati
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public IActionResult RetryMail(int id) => Handle(() => Ok(notifications.Retry(id)));
+
+    /// <summary>The mail server saved here (never its password: only whether there is one), or the empty form while the site's own settings are in use.</summary>
+    [HttpGet("mail-settings")]
+    [ProducesResponseType<MailSettingsView>(StatusCodes.Status200OK)]
+    public IActionResult GetMailSettings() => Handle(() => Ok(mailSettings.Get()));
+
+    /// <summary>Saves the mail server. A blank password keeps the saved one.</summary>
+    [HttpPut("mail-settings")]
+    [ProducesResponseType<MailSettingsView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public IActionResult SaveMailSettings([FromBody] SaveMailSettingsRequest request) => Handle(() => Ok(mailSettings.Save(request)));
+
+    /// <summary>Forgets the saved mail server and its password; the site's own mail settings are used again.</summary>
+    [HttpDelete("mail-settings")]
+    [ProducesResponseType<MailSettingsView>(StatusCodes.Status200OK)]
+    public IActionResult RemoveMailSettings() => Handle(() => Ok(mailSettings.Remove()));
 
     private static IActionResult Handle(Func<IActionResult> action)
     {

@@ -36,6 +36,12 @@ public enum DevOpsError
     NotificationEventNotFound,
     NotificationMailNotFound,
     NotificationMailState,
+    MailSettingsInvalid,
+    AgentSettingsInvalid,
+    AgentNotConfigured,
+
+    /// <summary>The ticket's run is not in a state that allows what was asked (approve a change that is not on Test, and so on).</summary>
+    AgentRunState,
 }
 
 public sealed class DevOpsException(DevOpsError error, string message) : Exception(message)

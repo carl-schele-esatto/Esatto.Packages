@@ -9,8 +9,8 @@ using Umbraco.Cms.Core.Models.Email;
 namespace Esatto.Umbraco.Backoffice.DevOps;
 
 /// <summary>
-/// The site's mail, over Umbraco's own sender: whatever the site has set under <c>Umbraco:CMS:Global:Smtp</c> (a server, or a pick-up folder)
-/// is what is used. The package keeps no mail settings or passwords of its own.
+/// The site's own mail, over Umbraco's sender: whatever the site has set under <c>Umbraco:CMS:Global:Smtp</c> (a server, or a pick-up folder)
+/// is what is used. This is what <see cref="DevOpsMailer"/> falls back to while no mail server is saved on the Notifications tab.
 /// </summary>
 public sealed class UmbracoDevOpsMailer(IEmailSender emailSender, IOptionsMonitor<GlobalSettings> globalSettings) : IDevOpsMailer
 {
